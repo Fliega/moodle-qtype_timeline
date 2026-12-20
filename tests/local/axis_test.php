@@ -21,6 +21,7 @@ namespace qtype_timeline\local;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+#[CoversClass(axis::class)]
 /**
  * Tests for the axis model.
  *
@@ -28,8 +29,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \qtype_timeline\local\axis
  */
-#[CoversClass(axis::class)]
 final class axis_test extends \advanced_testcase {
     /**
      * Values for parse_value().
@@ -60,6 +62,7 @@ final class axis_test extends \advanced_testcase {
      * @param string $type Axis type.
      * @param string $raw Input.
      * @param float|null $expected Expected value.
+     * @dataProvider parse_provider
      */
     #[DataProvider('parse_provider')]
     public function test_parse_value(string $type, string $raw, ?float $expected): void {

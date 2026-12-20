@@ -25,6 +25,9 @@ use qtype_timeline\local\card;
 use qtype_timeline\local\grading_config;
 use qtype_timeline\local\response;
 
+#[CoversClass(axis_grader::class)]
+#[CoversClass(axis_result::class)]
+#[CoversClass(card_result::class)]
 /**
  * Tests for the axis grader.
  *
@@ -32,10 +35,11 @@ use qtype_timeline\local\response;
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \qtype_timeline\grading\axis_grader
+ * @covers \qtype_timeline\grading\axis_result
+ * @covers \qtype_timeline\grading\card_result
  */
-#[CoversClass(axis_grader::class)]
-#[CoversClass(axis_result::class)]
-#[CoversClass(card_result::class)]
 final class axis_grader_test extends \advanced_testcase {
     /**
      * Cases for the tolerance window with linear decay.
@@ -62,6 +66,7 @@ final class axis_grader_test extends \advanced_testcase {
      * @param float $tolerance Tolerance.
      * @param float $falloff Falloff.
      * @param float $expected Expected score.
+     * @dataProvider position_provider
      */
     #[DataProvider('position_provider')]
     public function test_position_score(float $value, float $target, float $tolerance, float $falloff, float $expected): void {

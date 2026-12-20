@@ -27,6 +27,9 @@ global $CFG;
 require_once($CFG->dirroot . '/question/engine/tests/helpers.php');
 require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
 
+#[CoversClass(\qtype_timeline_question::class)]
+#[CoversClass(grading\grader::class)]
+#[CoversClass(grading\grade_result::class)]
 /**
  * Tests for the question definition class.
  *
@@ -34,10 +37,11 @@ require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \qtype_timeline_question
+ * @covers \qtype_timeline\grading\grader
+ * @covers \qtype_timeline\grading\grade_result
  */
-#[CoversClass(\qtype_timeline_question::class)]
-#[CoversClass(grading\grader::class)]
-#[CoversClass(grading\grade_result::class)]
 final class question_test extends \advanced_testcase {
     /**
      * Answer array from placements and arrows.

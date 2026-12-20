@@ -24,6 +24,9 @@ use qtype_timeline\local\grading_config;
 use qtype_timeline\local\link;
 use qtype_timeline\local\response;
 
+#[CoversClass(topology_grader::class)]
+#[CoversClass(topology_result::class)]
+#[CoversClass(edge_result::class)]
 /**
  * Tests for the topology grader.
  *
@@ -31,10 +34,11 @@ use qtype_timeline\local\response;
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \qtype_timeline\grading\topology_grader
+ * @covers \qtype_timeline\grading\topology_result
+ * @covers \qtype_timeline\grading\edge_result
  */
-#[CoversClass(topology_grader::class)]
-#[CoversClass(topology_result::class)]
-#[CoversClass(edge_result::class)]
 final class topology_grader_test extends \advanced_testcase {
     /** @var string[] Labels. */
     private const LABELS = ['Activates', 'Inhibits'];

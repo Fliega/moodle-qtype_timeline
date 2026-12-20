@@ -1,0 +1,265 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Language strings for the timeline question type.
+ *
+ * @package    qtype_timeline
+ * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @author     Fliega
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+$string['addcard'] = 'Add card';
+$string['addcards'] = 'Blanks for {no} more cards';
+$string['addedges'] = 'Blanks for {no} more arrows';
+$string['addlanes'] = 'Blanks for {no} more lanes';
+$string['arrowtype'] = 'Arrow type';
+$string['authorbank'] = 'Cards without a position';
+$string['authorfixaxis'] = 'Fix the axis settings above to see the visual editor.';
+$string['authorintro'] = 'Drag cards onto the axis to set their target, drag the green handles to set the tolerance, and draw arrows from a card\'s ● port to another card. Every change is written into the fields below, and typing in the fields redraws the canvas.';
+$string['authormorerows'] = 'The canvas has {$a} more arrows than there are arrow rows. Use "Blanks for 3 more arrows" below, then draw them again.';
+$string['authornocards'] = 'Give at least one card a title below to start using the visual editor.';
+$string['authornoemptycard'] = 'All card rows are in use. Use "Blanks for 3 more cards" below the cards to add rows.';
+$string['authornoscript'] = 'The visual editor needs JavaScript. You can enter all values in the fields below.';
+$string['authorproblems'] = 'Please check these fields:';
+$string['axismax'] = 'Axis end';
+$string['axismax_help'] = 'The value at the right end of the axis. For dates, enter a year (1900), a month (1900-06) or a day (1900-06-30); negative years are before the common era.';
+$string['axismin'] = 'Axis start';
+$string['axismin_help'] = 'The value at the left end of the axis. For dates, enter a year (1700), a month (1700-01) or a day (1700-01-01); negative years are before the common era.';
+$string['axistype'] = 'Axis scale';
+$string['axistype_help'] = 'What the axis measures.
+
+* **Date** measures years. Positions can be years, months or days, and tolerances are in years (0.5 is about six months).
+* **Numeric** is any number, such as temperature, pH or dosage, with an optional unit.
+* **Relative steps** are whole numbers, such as Day 1 to Day 30 or Step 1 to Step 8.
+
+Changing the scale later keeps the numbers that are stored, so check the card targets afterwards.';
+$string['axistypedate'] = 'Date';
+$string['axistypenumeric'] = 'Numeric or scientific';
+$string['axistypesteps'] = 'Relative steps';
+$string['axisunit'] = 'Unit or step name';
+$string['axisunit_help'] = 'For a numeric axis, the unit shown after values, such as °C or mg/L. For a step axis, the word shown before the number, such as Day or Step. Leave empty for none.';
+$string['axisweightpercent'] = 'Weight of positions (%)';
+$string['axisweightpercent_help'] = 'In hybrid mode, the share of the grade that comes from placing cards on the axis. The rest comes from the arrows. For example 60 means 60% positions and 40% arrows.';
+$string['bankempty'] = 'All cards are placed.';
+$string['banklabel'] = 'Cards to place';
+$string['banklabelreview'] = 'Cards not placed';
+$string['cannotloadinstallxml'] = 'The database definition of the timeline question type could not be read.';
+$string['cannotplace'] = '{$a} is a distractor and cannot be placed in the answer key.';
+$string['canvasheader'] = 'Visual editor';
+$string['canvaslabel'] = 'Timeline canvas';
+$string['cardcontent'] = 'Card content';
+$string['cardfeedback'] = 'Feedback for this card';
+$string['cardlane'] = 'Lane';
+$string['cardn'] = 'Card {$a}';
+$string['cardnumber'] = 'Card {$a}';
+$string['cardplaced'] = '{$a->card}, at {$a->position}';
+$string['cardplacedfree'] = '{$a->card}, at {$a->x}% across and {$a->y}% down';
+$string['cardplacedlane'] = '{$a->card}, at {$a->position} in {$a->lane}';
+$string['cardreturned'] = '{$a} returned to the cards to place.';
+$string['cardsheader'] = 'Event cards';
+$string['cardtarget'] = 'Target position';
+$string['cardtarget_help'] = 'Where the card belongs on the axis, in the axis scale (for example 1789, 1789-07-14, 37.5 or 12). You can also drag the card on the visual editor.';
+$string['cardtitle'] = 'Title';
+$string['cardtitle_help'] = 'The short text shown on the card. Leave the title empty to skip the row. Add images, audio or maths in the content field below.';
+$string['cardtolerance'] = 'Tolerance (±)';
+$string['cardtolerance_help'] = 'How far from the target a card may be placed and still earn full credit, in axis units (years for date axes). 0 means the exact value. Outside the tolerance, the falloff margin decides how quickly credit drops.';
+$string['cardunplaced'] = '{$a}, not placed. Press Enter to place it on the canvas.';
+$string['cardweight'] = 'Weight';
+$string['cardweight_help'] = 'How much this card counts compared with the others. A card with weight 2 counts twice as much as a card with weight 1.';
+$string['choosecard'] = 'Choose a card';
+$string['connectcancelled'] = 'Arrow cancelled.';
+$string['connectchoosesource'] = 'Choose the card the arrow starts from, then press Enter.';
+$string['connectionsall'] = 'All arrows right';
+$string['connectionsmost'] = 'Most arrows right';
+$string['connectionsnone'] = 'No arrows right';
+$string['connectionssome'] = 'Some arrows right';
+$string['connectmode'] = 'Draw arrow';
+$string['connectstart'] = 'Arrow from {$a}: choose the card it leads to and press Enter, or press Escape to cancel.';
+$string['correctdistractors'] = 'These cards should stay off the canvas:';
+$string['correctedges'] = 'The expected arrows are:';
+$string['correctplacement'] = 'The correct positions are:';
+$string['defaultmode'] = 'Default mode';
+$string['defaultmode_desc'] = 'The mode new timeline questions start with.';
+$string['deltastep'] = '{$a} step';
+$string['deltasteps'] = '{$a} steps';
+$string['deltayear'] = '{$a} year';
+$string['deltayears'] = '{$a} years';
+$string['distractorpenalty'] = 'Penalty per placed distractor';
+$string['distractorpenalty_help'] = 'Subtracted from the grade for each distractor card the student puts on the canvas. Distractors are plausible cards that do not belong in the answer.';
+$string['distractorpenaltyapplied'] = '{$a->count} distractor card(s) placed: {$a->penalty} deducted for each.';
+$string['distractortag'] = 'Distractor';
+$string['edgeadded'] = 'Arrow added from {$a->from} to {$a->to}.';
+$string['edgedescription'] = '{$a->from} → {$a->to}';
+$string['edgeexists'] = 'There is already an arrow from {$a->from} to {$a->to}.';
+$string['edgefeedback'] = 'Feedback';
+$string['edgefrom'] = 'From';
+$string['edgelabel'] = 'Label';
+$string['edgelabelchanged'] = 'Arrow label changed to {$a}.';
+$string['edgelabelfor'] = 'Label of the arrow {$a}';
+$string['edgelistempty'] = 'No arrows yet. Select a card\'s ● port, then the card it leads to.';
+$string['edgelistheading'] = 'Arrows';
+$string['edgemissed'] = 'Missing arrow';
+$string['edgen'] = 'Arrow {no}';
+$string['edgen_help'] = 'An expected cause-and-effect arrow: choose the cause, the effect and, if you use labels, the relationship. Weight sets how much the arrow counts. The feedback is shown on the arrow during review.';
+$string['edgeremoved'] = 'Arrow from {$a->from} to {$a->to} removed.';
+$string['edgeselected'] = 'Arrow from {$a->from} to {$a->to} selected. Press Delete to remove it.';
+$string['edgesheader'] = 'Cause-and-effect arrows';
+$string['edgestatuscorrect'] = 'Correct';
+$string['edgestatusincorrect'] = 'Not expected';
+$string['edgestatustransitive'] = 'Indirect link, partial credit';
+$string['edgestatuswronglabel'] = 'Right direction, wrong label';
+$string['edgesummary'] = '{$a->found} of {$a->expected} expected arrows found.';
+$string['edgeto'] = 'To';
+$string['edgeweight'] = 'Weight';
+$string['erroraxisrange'] = 'The axis end must be greater than the axis start.';
+$string['errorcardlane'] = 'Choose a lane that has a label.';
+$string['errorcardtitle'] = 'Give this card a title, or clear the other fields of the row.';
+$string['errorcolor'] = 'Enter the colour as #rrggbb, for example #4f6d7a, or leave it empty.';
+$string['errorduplicatelane'] = 'There is already a lane called "{$a}".';
+$string['erroredgecards'] = 'Choose two cards that have titles.';
+$string['erroredgecycle'] = 'This arrow would close a loop. Cause-and-effect chains cannot go round in a circle.';
+$string['erroredgedistractor'] = 'Arrows cannot start or end at a distractor card.';
+$string['erroredgeduplicate'] = 'This arrow is already listed.';
+$string['erroredgelabel'] = 'Choose one of the relationship labels.';
+$string['erroredgenolabels'] = 'Add the label to the relationship labels first, or leave it empty.';
+$string['erroredgeself'] = 'An arrow must connect two different cards.';
+$string['errorinvalidvalue'] = 'Enter a valid value, for example {$a}.';
+$string['errorlanelabel'] = 'Give this lane a label, or clear its colour.';
+$string['errorminortick'] = 'The minor tick interval must be smaller than the major tick interval.';
+$string['errornoedges'] = 'Add at least one expected arrow.';
+$string['errornotenoughcards'] = 'Add at least two cards that are not distractors.';
+$string['errornotenoughlanes'] = 'Swimlane mode needs at least two lanes.';
+$string['errornotnegative'] = 'Enter a number of 0 or more.';
+$string['errorpercent'] = 'Enter a number from 0 to 100.';
+$string['errorpositive'] = 'Enter a number greater than 0.';
+$string['errortargetrange'] = 'The target must lie between the axis start and the axis end.';
+$string['errortoomanycards'] = 'A question can have at most {$a} cards.';
+$string['errortoomanyticks'] = 'This interval gives more than {$a} ticks. Choose a larger interval.';
+$string['errorwholenumber'] = 'Enter a whole number.';
+$string['falloff'] = 'Falloff margin';
+$string['falloff_help'] = 'Partial credit for near misses. Outside the tolerance, credit drops in a straight line from 100% to 0% over this distance (in axis units). For example, with a tolerance of 5 years and a falloff of 10 years, a card 10 years off earns 50%. 0 means no partial credit outside the tolerance.';
+$string['gradingheader'] = 'Grading';
+$string['incompatibledata'] = 'This question was created with an earlier, incompatible version of the timeline question type and cannot be shown. A teacher can edit and save it again to repair it.';
+$string['isdistractor'] = 'Distractor';
+$string['isdistractor_help'] = 'A plausible card that does not belong in the answer. Students should leave it in the card bank; each distractor they place costs the penalty set under Grading.';
+$string['keyboardhelp'] = 'Keyboard and touch help';
+$string['keyhelpconnect'] = 'C on a placed card starts an arrow; move to another card and press Enter to finish it, or Escape to cancel. You can also select the ● port of a card and then the card it leads to.';
+$string['keyhelplanes'] = 'Up and Down move a card to another lane (or up and down on a free canvas).';
+$string['keyhelpmove'] = 'Left and Right move a placed card along the axis, Shift with an arrow key moves it in small steps.';
+$string['keyhelpplace'] = 'Tab to a card and press Enter to place it in the middle of the visible area, or drag it with the mouse or a finger.';
+$string['keyhelpremove'] = 'Delete or Backspace returns a card to the cards to place, together with its arrows.';
+$string['keyhelptolerance'] = 'Plus and Minus widen or narrow the tolerance of the focused card.';
+$string['keyhelpzoom'] = 'Use the zoom buttons, Ctrl and the mouse wheel, or pinch to zoom. Drag the background or use the strip below the canvas to move around.';
+$string['labelmultiplier'] = 'Credit for a wrong label';
+$string['labelmultiplier_help'] = 'Credit for an arrow in the right direction with the wrong relationship label, compared with an arrow that is fully right.';
+$string['lanecolor'] = 'Colour';
+$string['lanelabel'] = 'Lane label';
+$string['lanemultiplier'] = 'Credit in the wrong lane';
+$string['lanemultiplier_help'] = 'Multiplier for a card placed at the right position but in the wrong lane. 50% halves the credit for that card.';
+$string['lanen'] = 'Lane {no}';
+$string['lanenumber'] = 'Lane {$a}';
+$string['lanesheader'] = 'Swimlanes';
+$string['lanesintro'] = 'Parallel tracks such as Politics, Science and Culture. Lanes without a label are ignored.';
+$string['layoutheader'] = 'Mode and axis';
+$string['maxcards'] = 'Maximum cards per question';
+$string['maxcards_desc'] = 'Upper limit of cards in one question (2 to 100). Large numbers make questions slower to edit and harder to solve on small screens.';
+$string['maxlanes'] = 'Maximum lanes per question';
+$string['maxlanes_desc'] = 'Upper limit of swimlanes in one question (2 to 12).';
+$string['minortickinterval'] = 'Minor tick interval';
+$string['minortickinterval_help'] = 'Distance between small unlabelled ticks. With snapping, cards snap to these ticks. Leave empty for none.';
+$string['modecausal'] = 'Causal chain';
+$string['modehybrid'] = 'Hybrid causal timeline';
+$string['modescale'] = 'Proportional scale';
+$string['modeswimlane'] = 'Multi-track swimlanes';
+$string['nolabel'] = 'No label';
+$string['nolane'] = 'No lane';
+$string['noresponse'] = 'No cards placed yet.';
+$string['noscript'] = 'This question needs JavaScript to place the cards.';
+$string['offby'] = 'Off by {$a}';
+$string['ordercredit'] = 'Credit for correct order';
+$string['orderfallback'] = 'Credit for correct relative order';
+$string['orderfallback_help'] = 'If a card misses its position but sits on the correct side of its neighbouring cards (by target), it still earns this minimum credit.';
+$string['pleaseplacecards'] = 'Please place at least one card on the canvas.';
+$string['pluginname'] = 'Timeline';
+$string['pluginname_help'] = 'Students drag event cards onto a proportional axis, sort them into swimlanes, or connect them with cause-and-effect arrows. Grading rewards placements within a tolerance, gives partial credit for near misses and wrong lanes, and scores arrows by precision and recall.';
+$string['pluginname_link'] = 'question/type/timeline';
+$string['pluginnameadding'] = 'Adding a timeline question';
+$string['pluginnameediting'] = 'Editing a timeline question';
+$string['pluginnamesummary'] = 'Students place event cards on a scaled axis or in swimlanes and draw cause-and-effect arrows between them. Grading uses tolerance windows with partial credit for near misses, lane and order rules, and precision and recall for the arrows.';
+$string['portin'] = 'End the arrow at {$a}';
+$string['portout'] = 'Start an arrow from {$a}';
+$string['privacy:preference:axistype'] = 'The axis scale last used when creating a timeline question.';
+$string['privacy:preference:defaultmark'] = 'The default mark last used when creating a timeline question.';
+$string['privacy:preference:penalty'] = 'The penalty for each incorrect try last used when creating a timeline question.';
+$string['privacy:preference:shufflecards'] = 'Whether the cards were shuffled in the last timeline question created.';
+$string['privacy:preference:snaptoticks'] = 'Whether snapping was on in the last timeline question created.';
+$string['privacy:preference:timelinemode'] = 'The mode last used when creating a timeline question.';
+$string['regradeissuemodechanged'] = 'The mode of the question has changed, so attempts cannot be regraded with this version.';
+$string['regradeissuenumcardschanged'] = 'The number of cards has changed, so attempts cannot be regraded with this version.';
+$string['relationtypes'] = 'Relationship labels';
+$string['relationtypes_help'] = 'Optional labels students choose for each arrow, one per line, for example "Activates (+)" and "Inhibits (−)", or "Direct cause" and "Contributing factor". Leave empty to grade direction only.';
+$string['removeedge'] = 'Remove arrow';
+$string['removeedgefor'] = 'Remove the arrow {$a}';
+$string['reviewcards'] = 'Cards';
+$string['reviewedges'] = 'Arrows';
+$string['settingdistractorpenalty_desc'] = 'Default deduction for each distractor placed on the canvas.';
+$string['settinglabelmultiplier_desc'] = 'Default credit for an arrow in the right direction with the wrong label.';
+$string['settinglanemultiplier_desc'] = 'Default credit multiplier for a card at the right position in the wrong lane.';
+$string['settingordercredit_desc'] = 'Default minimum credit for a card in the correct relative order.';
+$string['settingsdefaults'] = 'Defaults for new questions';
+$string['settingsdefaults_desc'] = 'Authors can change all of these in each question.';
+$string['settingslimits'] = 'Limits';
+$string['settingslimits_desc'] = 'Keep questions usable on small screens and fast to load in large exams.';
+$string['settingtransitivecredit_desc'] = 'Default credit for a shortcut arrow that skips a step of an expected chain.';
+$string['shufflecards'] = 'Shuffle the cards';
+$string['shufflecards_help'] = 'If enabled, each student sees the card bank in a different order.';
+$string['snaptoticks'] = 'Snap cards to ticks';
+$string['snaptoticks_help'] = 'If enabled, cards snap to the minor ticks (or the major ticks when there are no minor ticks). If disabled, cards can be placed anywhere.';
+$string['statuscorrect'] = 'Within tolerance';
+$string['statusdistractorok'] = 'Distractor, correctly left out';
+$string['statusdistractorplaced'] = 'Distractor item, should remain unplaced';
+$string['statusincorrect'] = 'Wrong position';
+$string['statusnear'] = 'Close, partial credit';
+$string['statusordered'] = 'Right order, partial credit';
+$string['statusplaced'] = 'Placed';
+$string['statusunplaced'] = 'Not placed';
+$string['statuswronglane'] = 'wrong lane';
+$string['tickinterval'] = 'Major tick interval';
+$string['tickinterval_help'] = 'Distance between labelled ticks, in axis units (years for date axes). Arrow keys move cards by this distance.';
+$string['timelinemode'] = 'Mode';
+$string['timelinemode_help'] = 'How students work with the cards.
+
+* **Proportional scale**: drag cards onto an axis with start and end values.
+* **Multi-track swimlanes**: place each card at the right position and in the right track.
+* **Causal chain**: arrange cards freely and draw cause-and-effect arrows; there is no axis.
+* **Hybrid causal timeline**: place cards on the axis and connect them with arrows.';
+$string['tolerancechanged'] = 'Tolerance of {$a->card} set to ±{$a->tolerance}.';
+$string['toolbar'] = 'Timeline tools';
+$string['transitive'] = 'Credit for indirect links';
+$string['transitive_help'] = 'If the expected chain is A → B → C and a student draws A → C, the arrow earns this credit instead of counting as wrong.';
+$string['transitivecredit'] = 'Credit for an indirect link';
+$string['valuehintdate'] = '1789 or 1789-07-14';
+$string['valuehintnumeric'] = '37.5';
+$string['valuehintsteps'] = '12';
+$string['withtolerance'] = '(± {$a})';
+$string['yearbce'] = '{$a} BCE';
+$string['zoom'] = 'Zoom';
+$string['zoomfit'] = 'Fit';
+$string['zoomin'] = 'Zoom in';
+$string['zoomlevel'] = 'Zoom {$a}%';
+$string['zoomout'] = 'Zoom out';

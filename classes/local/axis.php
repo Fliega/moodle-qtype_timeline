@@ -1,0 +1,378 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+declare(strict_types=1);
+
+namespace qtype_timeline\local;
+
+/**
+ * Axis model: parses, formats, snaps and clamps axis values.
+ *
+ * All positions are stored as plain numbers. Date axes use decimal years
+ * (1789.5 is the start of July 1789), so tolerances and offsets read
+ * naturally as years. The JavaScript in amd/src/canvas_engine.js mirrors the
+ * parsing and formatting rules of this class; keep both in sync.
+ *
+ * @package    qtype_timeline
+ * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @author     Fliega
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+final class axis {
+    /** @var string Calendar axis measured in decimal years. */
+    public const TYPE_DATE = 'date';
+    /** @var string Plain numeric axis with an optional unit. */
+    public const TYPE_NUMERIC = 'numeric';
+    /** @var string Whole-number steps such as Day 1 to Day 30. */
+    public const TYPE_STEPS = 'steps';
+    /** @var string No axis at all (pure causal graph). */
+    public const TYPE_NONE = 'none';
+
+    /** @var int Upper limit of major ticks so a careless interval cannot freeze the browser. */
+    public const MAX_TICKS = 400;
+
+    /** @var string[] Valid axis types. */
+    public const TYPES = [self::TYPE_DATE, self::TYPE_NUMERIC, self::TYPE_STEPS, self::TYPE_NONE];
+
+    /**
+     * Constructor.
+     *
+     * @param string $type One of the TYPE_ constants.
+     * @param float $min Lower bound.
+     * @param float $max Upper bound.
+     * @param float $tick Major tick interval (always > 0 for real axes).
+     * @param float $minortick Minor tick interval, 0 for none.
+     * @param string $unit Unit suffix (numeric) or prefix (steps).
+     * @param bool $snap Whether positions snap to the finest tick (step axes always use whole numbers).
+     */
+    public function __construct(
+        /** @var string One of the TYPE_ constants. */
+        public readonly string $type,
+        /** @var float Lower bound. */
+        public readonly float $min,
+        /** @var float Upper bound. */
+        public readonly float $max,
+        /** @var float Major tick interval (always > 0 for real axes). */
+        public readonly float $tick,
+        /** @var float Minor tick interval, 0 for none. */
+        public readonly float $minortick,
+        /** @var string Unit suffix (numeric) or prefix (steps). */
+        public readonly string $unit,
+        /** @var bool Whether positions snap to the finest tick (step axes always use whole numbers). */
+        public readonly bool $snap,
+    ) {
+    }
+
+    /**
+     * Builds the axis from a question options record.
+     *
+     * Invalid or missing bounds fall back to a 0 to 100 axis, so a damaged
+     * question still renders instead of failing; the edit form prevents such
+     * data from being saved in the first place.
+     *
+     * @param \stdClass $options Row of qtype_timeline_options (or form data with the same fields).
+     * @return self
+     */
+    public static function from_options(\stdClass $options): self {
+        $type = in_array($options->axistype ?? '', self::TYPES, true) ? $options->axistype : self::TYPE_NUMERIC;
+        if (($options->timelinemode ?? '') === 'causal') {
+            $type = self::TYPE_NONE;
+        }
+        $min = self::parse_value($type, (string)($options->axismin ?? '')) ?? 0.0;
+        $max = self::parse_value($type, (string)($options->axismax ?? '')) ?? 100.0;
+        if ($max <= $min) {
+            $max = $min + 100.0;
+        }
+        $tick = self::parse_interval($type, (string)($options->tickinterval ?? '')) ?? 0.0;
+        if ($tick <= 0 || ($max - $min) / $tick > self::MAX_TICKS) {
+            $tick = self::nice_interval($max - $min);
+        }
+        $minor = self::parse_interval($type, (string)($options->minortickinterval ?? '')) ?? 0.0;
+        if ($minor <= 0 || $minor >= $tick || ($max - $min) / $minor > self::MAX_TICKS * 10) {
+            $minor = 0.0;
+        }
+        if ($type === self::TYPE_STEPS) {
+            $tick = max(1.0, round($tick));
+            $minor = $minor > 0 ? max(1.0, round($minor)) : 0.0;
+            if ($minor >= $tick) {
+                $minor = 0.0;
+            }
+        }
+        return new self(
+            $type,
+            $min,
+            $max,
+            $tick,
+            $minor,
+            trim((string)($options->axisunit ?? '')),
+            !empty($options->snaptoticks)
+        );
+    }
+
+    /**
+     * Whether this axis is real (not the "none" placeholder of causal graphs).
+     *
+     * @return bool
+     */
+    public function has_axis(): bool {
+        return $this->type !== self::TYPE_NONE;
+    }
+
+    /**
+     * Parses an author-entered axis value.
+     *
+     * Dates accept YYYY, YYYY-MM, YYYY-MM-DD (negative years for BCE) or a
+     * decimal year. Steps accept whole numbers only.
+     *
+     * @param string $type Axis type.
+     * @param string $raw Raw text.
+     * @return float|null Null when the text is not a valid value.
+     */
+    public static function parse_value(string $type, string $raw): ?float {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+        if ($type === self::TYPE_DATE && preg_match('/^(-?\d{1,6})-(\d{1,2})(?:-(\d{1,2}))?$/', $raw, $m)) {
+            $year = (int)$m[1];
+            $month = (int)$m[2];
+            $day = isset($m[3]) ? (int)$m[3] : 1;
+            if ($month < 1 || $month > 12 || $day < 1 || $day > self::days_in_month($year, $month)) {
+                return null;
+            }
+            return $year + ($month - 1) / 12 + ($day - 1) / (12 * self::days_in_month($year, $month));
+        }
+        $raw = str_replace(',', '.', $raw);
+        if (!is_numeric($raw)) {
+            return null;
+        }
+        $value = (float)$raw;
+        if (!is_finite($value) || abs($value) > 1e12) {
+            return null;
+        }
+        if ($type === self::TYPE_STEPS && floor($value) !== $value) {
+            return null;
+        }
+        return $value;
+    }
+
+    /**
+     * Parses a tick interval or tolerance (a positive or zero plain number).
+     *
+     * @param string $type Axis type.
+     * @param string $raw Raw text.
+     * @return float|null
+     */
+    public static function parse_interval(string $type, string $raw): ?float {
+        $raw = str_replace(',', '.', trim($raw));
+        if ($raw === '' || !is_numeric($raw)) {
+            return null;
+        }
+        $value = (float)$raw;
+        return ($value >= 0 && is_finite($value) && $value < 1e12) ? $value : null;
+    }
+
+    /**
+     * Number of days in a month of the proleptic Gregorian calendar.
+     *
+     * @param int $year Year (astronomical numbering).
+     * @param int $month Month 1 to 12.
+     * @return int
+     */
+    public static function days_in_month(int $year, int $month): int {
+        if ($month === 2) {
+            $leap = ($year % 4 === 0 && $year % 100 !== 0) || $year % 400 === 0;
+            return $leap ? 29 : 28;
+        }
+        return in_array($month, [4, 6, 9, 11], true) ? 30 : 31;
+    }
+
+    /**
+     * Picks a readable tick interval (1, 2 or 5 times a power of ten) for a range.
+     *
+     * @param float $range Axis range.
+     * @return float
+     */
+    public static function nice_interval(float $range): float {
+        if ($range <= 0) {
+            return 1.0;
+        }
+        $raw = $range / 10;
+        $power = 10 ** floor(log10($raw));
+        foreach ([1, 2, 5, 10] as $factor) {
+            if ($factor * $power >= $raw) {
+                return $factor * $power;
+            }
+        }
+        return 10 * $power;
+    }
+
+    /**
+     * The finest step positions snap to.
+     *
+     * @return float
+     */
+    public function snap_step(): float {
+        return $this->minortick > 0 ? $this->minortick : $this->tick;
+    }
+
+    /**
+     * Clamps a value into the axis range and applies snapping.
+     *
+     * @param float $value Raw value.
+     * @return float
+     */
+    public function normalise(float $value): float {
+        $value = max($this->min, min($this->max, $value));
+        if ($this->snap && $this->has_axis()) {
+            $step = $this->type === self::TYPE_STEPS ? max(1.0, $this->snap_step()) : $this->snap_step();
+            $value = $this->min + round(($value - $this->min) / $step) * $step;
+            $value = max($this->min, min($this->max, $value));
+        } else if ($this->type === self::TYPE_STEPS) {
+            // Steps are always whole numbers, even without snapping to ticks.
+            $value = max($this->min, min($this->max, round($value)));
+        }
+        return round($value, 6);
+    }
+
+    /**
+     * Number of decimals worth showing for values on this axis.
+     *
+     * @return int
+     */
+    public function decimals(): int {
+        $step = $this->snap_step();
+        if ($step <= 0 || $step >= 1) {
+            return 0;
+        }
+        return (int)min(6, ceil(-log10($step) - 1e-9));
+    }
+
+    /**
+     * Formats a value for display.
+     *
+     * @param float $value Axis value.
+     * @return string
+     */
+    public function format_value(float $value): string {
+        switch ($this->type) {
+            case self::TYPE_DATE:
+                return self::format_date($value, $this->snap_step() < 1);
+            case self::TYPE_STEPS:
+                $n = (string)(int)round($value);
+                return $this->unit === '' ? $n : $this->unit . ' ' . $n;
+            default:
+                $text = self::format_number($value, $this->decimals());
+                return $this->unit === '' ? $text : $text . ' ' . $this->unit;
+        }
+    }
+
+    /**
+     * Formats a value as it should appear in an author input (no unit, ISO dates).
+     *
+     * @param float $value Axis value.
+     * @return string
+     */
+    public function format_input(float $value): string {
+        if ($this->type === self::TYPE_DATE) {
+            return self::format_date($value, $this->snap_step() < 1, false);
+        }
+        if ($this->type === self::TYPE_STEPS) {
+            return (string)(int)round($value);
+        }
+        return self::format_number($value, max($this->decimals(), 0));
+    }
+
+    /**
+     * Formats a signed difference for review feedback.
+     *
+     * @param float $delta Student value minus target value.
+     * @return string Such as "+12 years".
+     */
+    public function format_delta(float $delta): string {
+        $sign = $delta > 0 ? '+' : ($delta < 0 ? '-' : '');
+        $abs = abs($delta);
+        switch ($this->type) {
+            case self::TYPE_DATE:
+                $text = self::format_number($abs, $abs < 1 ? 2 : ($abs < 10 ? 1 : 0));
+                return get_string($text === '1' ? 'deltayear' : 'deltayears', 'qtype_timeline', $sign . $text);
+            case self::TYPE_STEPS:
+                $text = (string)(int)round($abs);
+                return get_string($text === '1' ? 'deltastep' : 'deltasteps', 'qtype_timeline', $sign . $text);
+            default:
+                $text = $sign . self::format_number($abs, max(1, $this->decimals()));
+                return $this->unit === '' ? $text : $text . ' ' . $this->unit;
+        }
+    }
+
+    /**
+     * Formats a number with at most the given decimals and no trailing zeros.
+     *
+     * @param float $value Number.
+     * @param int $decimals Maximum decimals.
+     * @return string
+     */
+    public static function format_number(float $value, int $decimals): string {
+        $text = number_format($value, $decimals, '.', '');
+        if (str_contains($text, '.')) {
+            $text = rtrim(rtrim($text, '0'), '.');
+        }
+        return $text === '-0' ? '0' : $text;
+    }
+
+    /**
+     * Formats a decimal year.
+     *
+     * @param float $value Decimal year.
+     * @param bool $withday Whether to show month and day.
+     * @param bool $display True for display (BCE suffix), false for ISO input form.
+     * @return string
+     */
+    public static function format_date(float $value, bool $withday, bool $display = true): string {
+        // A small epsilon keeps 1789.99999 from showing as Dec 31 because of float noise.
+        $year = (int)floor($value + 1e-7);
+        if (!$withday) {
+            $year = (int)round($value);
+            if ($display && $year < 0) {
+                return get_string('yearbce', 'qtype_timeline', -$year);
+            }
+            return (string)$year;
+        }
+        $frac = max(0.0, $value - $year) * 12;
+        $month = min(12, (int)floor($frac + 1e-7) + 1);
+        $dim = self::days_in_month($year, $month);
+        $day = min($dim, (int)floor(($frac - ($month - 1)) * $dim + 1e-4) + 1);
+        $iso = sprintf('%s%04d-%02d-%02d', $year < 0 ? '-' : '', abs($year), $month, $day);
+        return $iso;
+    }
+
+    /**
+     * Data for the JavaScript canvas.
+     *
+     * @return array
+     */
+    public function export_for_js(): array {
+        return [
+            'type' => $this->type,
+            'min' => $this->min,
+            'max' => $this->max,
+            'tick' => $this->tick,
+            'minortick' => $this->minortick,
+            'unit' => $this->unit,
+            'snap' => $this->snap,
+        ];
+    }
+}

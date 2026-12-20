@@ -1,0 +1,71 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template qtype_timeline/toolbar
+
+    Zoom, arrow and help controls shared by the student and author canvases.
+
+    @copyright  2026 Fliega {@link https://github.com/Fliega}
+    @author     Fliega
+    @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+
+    Context variables required for this template:
+    * hasedges - Whether arrow tools are shown.
+    * editable - Whether the user can change the canvas.
+    * author - Whether this is the author editor.
+
+    Example context (json):
+    {
+        "hasedges": true,
+        "editable": true,
+        "author": false
+    }
+}}
+<div class="qtype_timeline-toolbar d-flex flex-wrap align-items-center gap-2 mb-2" role="toolbar" aria-label="{{#str}}toolbar, qtype_timeline{{/str}}">
+    <div class="btn-group btn-group-sm" role="group" aria-label="{{#str}}zoom, qtype_timeline{{/str}}">
+        <button type="button" class="btn btn-outline-secondary" data-region="zoomout" aria-label="{{#str}}zoomout, qtype_timeline{{/str}}" title="{{#str}}zoomout, qtype_timeline{{/str}}">&minus;</button>
+        <button type="button" class="btn btn-outline-secondary" data-region="zoomfit">{{#str}}zoomfit, qtype_timeline{{/str}}</button>
+        <button type="button" class="btn btn-outline-secondary" data-region="zoomin" aria-label="{{#str}}zoomin, qtype_timeline{{/str}}" title="{{#str}}zoomin, qtype_timeline{{/str}}">+</button>
+    </div>
+    {{#editable}}
+    <div class="d-flex flex-wrap align-items-center gap-2" data-region="edgetools"{{^hasedges}} hidden{{/hasedges}}>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-region="connect" aria-pressed="false">{{#str}}connectmode, qtype_timeline{{/str}}</button>
+        <span class="d-flex align-items-center gap-1" data-region="labelgroup" hidden>
+            <label class="small mb-0" for="{{uniqid}}-label">{{#str}}arrowtype, qtype_timeline{{/str}}</label>
+            <select class="form-select form-select-sm w-auto" id="{{uniqid}}-label" data-region="labelselect"></select>
+        </span>
+        <button type="button" class="btn btn-outline-danger btn-sm" data-region="removeedge" hidden>{{#str}}removeedge, qtype_timeline{{/str}}</button>
+    </div>
+    {{/editable}}
+    {{#author}}
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-region="addcard">{{#str}}addcard, qtype_timeline{{/str}}</button>
+    {{/author}}
+</div>
+{{#editable}}
+<details class="qtype_timeline-help small mb-2">
+    <summary>{{#str}}keyboardhelp, qtype_timeline{{/str}}</summary>
+    <ul class="mb-0 mt-1">
+        <li>{{#str}}keyhelpplace, qtype_timeline{{/str}}</li>
+        <li>{{#str}}keyhelpmove, qtype_timeline{{/str}}</li>
+        <li>{{#str}}keyhelplanes, qtype_timeline{{/str}}</li>
+        {{#hasedges}}<li>{{#str}}keyhelpconnect, qtype_timeline{{/str}}</li>{{/hasedges}}
+        <li>{{#str}}keyhelpremove, qtype_timeline{{/str}}</li>
+        {{#author}}<li>{{#str}}keyhelptolerance, qtype_timeline{{/str}}</li>{{/author}}
+        <li>{{#str}}keyhelpzoom, qtype_timeline{{/str}}</li>
+    </ul>
+</details>
+{{/editable}}

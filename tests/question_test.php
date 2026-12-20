@@ -34,6 +34,10 @@ require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \qtype_timeline_question
+ * @covers \qtype_timeline\grading\grader
+ * @covers \qtype_timeline\grading\grade_result
  */
 #[CoversClass(\qtype_timeline_question::class)]
 #[CoversClass(grading\grader::class)]

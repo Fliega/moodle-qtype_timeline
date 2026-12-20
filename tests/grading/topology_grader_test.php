@@ -31,6 +31,10 @@ use qtype_timeline\local\response;
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \qtype_timeline\grading\topology_grader
+ * @covers \qtype_timeline\grading\topology_result
+ * @covers \qtype_timeline\grading\edge_result
  */
 #[CoversClass(topology_grader::class)]
 #[CoversClass(topology_result::class)]

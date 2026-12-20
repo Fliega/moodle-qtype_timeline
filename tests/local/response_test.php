@@ -27,6 +27,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \qtype_timeline\local\response
  */
 #[CoversClass(response::class)]
 final class response_test extends \advanced_testcase {

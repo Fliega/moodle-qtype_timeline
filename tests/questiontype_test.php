@@ -27,6 +27,9 @@ global $CFG;
 require_once($CFG->dirroot . '/question/engine/tests/helpers.php');
 require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
 
+#[CoversClass(\qtype_timeline::class)]
+#[CoversClass(schema_reconciler::class)]
+#[CoversClass(privacy\provider::class)]
 /**
  * Tests for saving, loading and deleting timeline questions and for the schema.
  *
@@ -39,9 +42,6 @@ require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
  * @covers \qtype_timeline\local\schema_reconciler
  * @covers \qtype_timeline\privacy\provider
  */
-#[CoversClass(\qtype_timeline::class)]
-#[CoversClass(schema_reconciler::class)]
-#[CoversClass(privacy\provider::class)]
 final class questiontype_test extends \advanced_testcase {
     /**
      * Creates a question with the generator.

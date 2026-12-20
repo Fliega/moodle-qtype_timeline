@@ -25,6 +25,9 @@ use qtype_timeline\local\card;
 use qtype_timeline\local\grading_config;
 use qtype_timeline\local\response;
 
+#[CoversClass(axis_grader::class)]
+#[CoversClass(axis_result::class)]
+#[CoversClass(card_result::class)]
 /**
  * Tests for the axis grader.
  *
@@ -37,9 +40,6 @@ use qtype_timeline\local\response;
  * @covers \qtype_timeline\grading\axis_result
  * @covers \qtype_timeline\grading\card_result
  */
-#[CoversClass(axis_grader::class)]
-#[CoversClass(axis_result::class)]
-#[CoversClass(card_result::class)]
 final class axis_grader_test extends \advanced_testcase {
     /**
      * Cases for the tolerance window with linear decay.

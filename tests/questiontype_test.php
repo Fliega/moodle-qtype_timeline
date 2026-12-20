@@ -34,6 +34,10 @@ require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \qtype_timeline
+ * @covers \qtype_timeline\local\schema_reconciler
+ * @covers \qtype_timeline\privacy\provider
  */
 #[CoversClass(\qtype_timeline::class)]
 #[CoversClass(schema_reconciler::class)]

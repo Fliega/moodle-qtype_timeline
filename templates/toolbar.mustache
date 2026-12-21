@@ -42,9 +42,9 @@
         <button type="button" class="btn btn-outline-secondary" data-region="zoomin" aria-label="{{#str}}zoomin, qtype_timeline{{/str}}" title="{{#str}}zoomin, qtype_timeline{{/str}}">+</button>
     </div>
     {{#editable}}
-    <div class="d-flex flex-wrap align-items-center gap-2" data-region="edgetools"{{^hasedges}} hidden{{/hasedges}}>
+    <div class="qtype_timeline-tools" data-region="edgetools"{{^hasedges}} hidden{{/hasedges}}>
         <button type="button" class="btn btn-outline-primary btn-sm" data-region="connect" aria-pressed="false">{{#str}}connectmode, qtype_timeline{{/str}}</button>
-        <span class="d-flex align-items-center gap-1" data-region="labelgroup" hidden>
+        <span class="qtype_timeline-tools" data-region="labelgroup" hidden>
             <label class="small mb-0" for="{{uniqid}}-label">{{#str}}arrowtype, qtype_timeline{{/str}}</label>
             <select class="form-select form-select-sm w-auto" id="{{uniqid}}-label" data-region="labelselect"></select>
         </span>

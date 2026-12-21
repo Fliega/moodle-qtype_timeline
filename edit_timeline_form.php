@@ -214,11 +214,7 @@ class qtype_timeline_edit_form extends question_edit_form {
         }
         $editoroptions = ['rows' => 3] + $this->editoroptions;
         $repeated = [
-            $mform->createElement('static', 'cardheading', '', html_writer::tag(
-                'h4',
-                get_string('cardn', 'qtype_timeline', '{no}'),
-                ['class' => 'qtype_timeline-cardheading h6 mt-3 mb-0']
-            )),
+            $mform->createElement('static', 'cardheading', ''),
             $mform->createElement(
                 'text',
                 'nodetitle',
@@ -275,6 +271,14 @@ class qtype_timeline_edit_form extends question_edit_form {
             true
         );
         for ($i = 0; $i < $this->repeat_count('numcards', $count, 3); $i++) {
+            if ($mform->elementExists("cardheading[{$i}]")) {
+                // Repeated elements only replace the row number in labels, not in static text.
+                $mform->getElement("cardheading[{$i}]")->setText(html_writer::tag(
+                    'h4',
+                    get_string('cardn', 'qtype_timeline', $i + 1),
+                    ['class' => 'qtype_timeline-cardheading h6 mt-3 mb-0']
+                ));
+            }
             foreach (['nodetarget', 'nodetolerance'] as $field) {
                 if ($mform->elementExists("{$field}[{$i}]")) {
                     $mform->hideIf("{$field}[{$i}]", 'timelinemode', 'eq', mode::CAUSAL);

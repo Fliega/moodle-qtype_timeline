@@ -47,6 +47,8 @@ final class card {
      * @param float|null $layouty Author layout y (0 to 1) on the free canvas.
      * @param string $feedback Feedback for this card.
      * @param int $feedbackformat Text format of the feedback.
+     * @param float|null $targetend Target end of a duration card, null for a card that marks a single point.
+     * @param float $endtolerance Half width of the full-credit window around the end.
      */
     public function __construct(
         /** @var int 1-based card number. */
@@ -77,7 +79,20 @@ final class card {
         public readonly string $feedback = '',
         /** @var int Text format of the feedback. */
         public readonly int $feedbackformat = 1,
+        /** @var float|null Target end of a duration card, null for a card that marks a single point. */
+        public readonly ?float $targetend = null,
+        /** @var float Half width of the full-credit window around the end. */
+        public readonly float $endtolerance = 0.0,
     ) {
+    }
+
+    /**
+     * Whether the card stands for a period with a start and an end.
+     *
+     * @return bool
+     */
+    public function is_duration(): bool {
+        return $this->targetend !== null && $this->target !== null && !$this->isdistractor;
     }
 
     /**
@@ -89,6 +104,7 @@ final class card {
      */
     public static function from_record(\stdClass $node, array $lanenumbers): self {
         $laneid = isset($node->laneid) && $node->laneid !== null ? (int)$node->laneid : 0;
+        $number = fn(string $field): ?float => isset($node->$field) && $node->$field !== '' ? (float)$node->$field : null;
         return new self(
             (int)$node->sortorder,
             (int)$node->id,
@@ -104,6 +120,8 @@ final class card {
             isset($node->layouty) && $node->layouty !== null && $node->layouty !== '' ? (float)$node->layouty : null,
             (string)($node->feedback ?? ''),
             (int)($node->feedbackformat ?? FORMAT_HTML),
+            $number('targetend'),
+            max(0.0, (float)($node->endtolerance ?? 0)),
         );
     }
 }

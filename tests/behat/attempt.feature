@@ -25,6 +25,7 @@ Feature: Answer timeline questions
       | Test questions   | timeline | Lanes    | swimlane |
       | Test questions   | timeline | Causal   | causal   |
       | Test questions   | timeline | Outbreak | hybrid   |
+      | Test questions   | timeline | Day      | schedule |
 
   Scenario: A student answers a quiz with the keyboard and reviews it
     Given the following "activities" exist:
@@ -93,3 +94,22 @@ Feature: Answer timeline questions
     And "[data-region='minimap']" "css_element" should be visible
     And I press "Fit"
     And "[data-region='minimap']" "css_element" should not be visible
+
+  Scenario: Periods on a date and time axis are placed and stretched with the keyboard
+    Given I am on the "Day" "core_question > preview" page logged in as "teacher"
+    When I press "enter,left*3" on the timeline card "Workshop"
+    Then the timeline card "Workshop" should be described as "at 10:00 to 11:00"
+    And I press "e,right" on the timeline card "Workshop"
+    And the timeline card "Workshop" should be described as "at 10:00 to 12:00"
+    And I press "shift+right" on the timeline card "Workshop"
+    And the timeline card "Workshop" should be described as "at 10:00 to 12:15"
+    And I press "ctrl+z" on the timeline card "Workshop"
+    And the timeline card "Workshop" should be described as "at 10:00 to 12:00"
+    # Back to moving the whole card: it keeps its length.
+    And I press "e,right" on the timeline card "Workshop"
+    And the timeline card "Workshop" should be described as "at 11:00 to 13:00"
+    And I press "left" on the timeline card "Workshop"
+    And I press "Save"
+    And the timeline card "Workshop" should be described as "at 10:00 to 12:00"
+    And I press "Submit and finish"
+    And the timeline card "Workshop" should be described as "Within tolerance"

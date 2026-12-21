@@ -62,7 +62,7 @@ final class questiontype_test extends \advanced_testcase {
         global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $saved = $this->create($which);
             $data = \question_bank::load_question_data($saved->id);
             $spec = \qtype_timeline_test_helper::spec($which);
@@ -140,7 +140,7 @@ final class questiontype_test extends \advanced_testcase {
         require_once($CFG->dirroot . '/question/format/xml/format.php');
         $this->resetAfterTest();
         $this->setAdminUser();
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $saved = $this->create($which);
             $nodes = array_values($DB->get_records('qtype_timeline_nodes', ['questionid' => $saved->id], 'sortorder'));
             $DB->update_record('qtype_timeline_nodes', (object)[

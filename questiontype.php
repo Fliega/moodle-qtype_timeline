@@ -65,7 +65,14 @@ class qtype_timeline extends question_type {
 
     /** @var string[] Grading rule fields on the form, stored in the gradingconfig JSON. */
     public const GRADING_FIELDS = ['falloff', 'lanemultiplier', 'orderfallback', 'ordercredit',
-        'labelmultiplier', 'transitive', 'transitivecredit', 'distractorpenalty'];
+        'labelmultiplier', 'transitive', 'transitivecredit', 'distractorpenalty', 'intervalscoring'];
+
+    /** @var string[] Card fields in Moodle XML, each read from and written to the form field "node" + name. */
+    public const XML_CARD_FIELDS = ['distractor', 'target', 'tolerance', 'targetend', 'endtolerance', 'lane', 'weight',
+        'layoutx', 'layouty'];
+
+    /** @var string[] Axis types an author can choose. */
+    public const AXIS_TYPES = [axis::TYPE_DATE, axis::TYPE_DATETIME, axis::TYPE_NUMERIC, axis::TYPE_STEPS];
 
     /** @var string[] Option fields stored as plain columns. */
     public const OPTION_FIELDS = ['timelinemode', 'axistype', 'axismin', 'axismax', 'axisunit',
@@ -149,8 +156,7 @@ class qtype_timeline extends question_type {
         }
         $options->timelinemode = $mode;
         $options->axistype = $mode === mode::CAUSAL ? axis::TYPE_NONE
-            : (in_array($question->axistype ?? '', [axis::TYPE_DATE, axis::TYPE_NUMERIC, axis::TYPE_STEPS], true)
-                ? $question->axistype : axis::TYPE_NUMERIC);
+            : (in_array($question->axistype ?? '', self::AXIS_TYPES, true) ? $question->axistype : axis::TYPE_NUMERIC);
         foreach (['axismin', 'axismax', 'axisunit', 'tickinterval', 'minortickinterval'] as $field) {
             $value = core_text::substr(trim((string)($question->$field ?? '')), 0, 30);
             $options->$field = ($value === '' || $mode === mode::CAUSAL) ? null : $value;
@@ -175,6 +181,10 @@ class qtype_timeline extends question_type {
             if (isset($question->$field) && $question->$field !== '') {
                 $rules[$field] = str_replace(',', '.', (string)$question->$field);
             }
+        }
+        if (isset($rules['falloff']) && $options->axistype === axis::TYPE_DATETIME) {
+            // The falloff of a date and time axis is entered with a unit and stored in minutes.
+            $rules['falloff'] = axis::parse_interval(axis::TYPE_DATETIME, $rules['falloff']) ?? 0;
         }
         $options->gradingconfig = grading_config::from_array($rules)->to_json();
         $options = $this->save_combined_feedback_helper($options, $question, $context, true);
@@ -230,6 +240,10 @@ class qtype_timeline extends question_type {
             $node->targetpos = $target;
             $tolerance = axis::parse_interval($axis->type, (string)($question->nodetolerance[$row] ?? ''));
             $node->tolerance = $node->isdistractor ? 0 : ($tolerance ?? 0);
+            $end = $target === null ? null : axis::parse_value($axis->type, (string)($question->nodetargetend[$row] ?? ''));
+            $node->targetend = $end !== null && $end > $target ? $end : null;
+            $endtolerance = axis::parse_interval($axis->type, (string)($question->nodeendtolerance[$row] ?? ''));
+            $node->endtolerance = $node->targetend === null ? 0 : ($endtolerance ?? 0);
             $lanerow = (int)($question->nodelane[$row] ?? 0);
             $node->laneid = (!$node->isdistractor && isset($laneids[$lanerow])) ? $laneids[$lanerow] : null;
             $weight = axis::parse_interval(axis::TYPE_NUMERIC, (string)($question->nodeweight[$row] ?? '1'));
@@ -523,7 +537,11 @@ class qtype_timeline extends question_type {
             $data->nodedistractor[$row] = (int)$node->isdistractor;
             $data->nodetarget[$row] = ($node->targetpos !== null && $node->targetpos !== '')
                 ? $axis->format_input((float)$node->targetpos) : '';
-            $data->nodetolerance[$row] = axis::format_number((float)$node->tolerance, 6);
+            $data->nodetolerance[$row] = $axis->format_distance_input((float)$node->tolerance);
+            $end = $node->targetend ?? null;
+            $data->nodetargetend[$row] = ($end !== null && $end !== '') ? $axis->format_input((float)$end) : '';
+            $data->nodeendtolerance[$row] = $data->nodetargetend[$row] === ''
+                ? '' : $axis->format_distance_input((float)($node->endtolerance ?? 0));
             $data->nodelane[$row] = $node->laneid ? ($lanerows[(int)$node->laneid] ?? 0) : 0;
             $data->nodeweight[$row] = axis::format_number((float)$node->weight, 7);
             $data->nodelayoutx[$row] = $node->layoutx === null || $node->layoutx === '' ? ''
@@ -545,7 +563,14 @@ class qtype_timeline extends question_type {
         $data->relationtypes = is_array($labels) ? implode("\n", $labels) : '';
         $rules = grading_config::from_json($options->gradingconfig ?? null)->to_array();
         foreach ($rules as $key => $value) {
-            $data->$key = is_bool($value) ? (int)$value : axis::format_number((float)$value, 6);
+            if (is_string($value)) {
+                $data->$key = $value;
+            } else {
+                $data->$key = is_bool($value) ? (int)$value : axis::format_number((float)$value, 6);
+            }
+        }
+        if ($axis->type === axis::TYPE_DATETIME) {
+            $data->falloff = $axis->format_distance_input((float)$rules['falloff']);
         }
         $data->axisweightpercent = axis::format_number(100 * (float)($options->axisweight ?? 0.5), 2);
         return $data;
@@ -582,7 +607,7 @@ class qtype_timeline extends question_type {
             $out .= $format->writetext($form->nodecontent[$row]['text'], 4);
             $out .= $format->write_files($fs->get_area_files($contextid, 'qtype_timeline', 'nodecontent', $nodeid));
             $out .= "      </content>\n";
-            foreach (['distractor', 'target', 'tolerance', 'lane', 'weight', 'layoutx', 'layouty'] as $field) {
+            foreach (self::XML_CARD_FIELDS as $field) {
                 $out .= "      <{$field}>" . $format->xml_escape((string)$form->{'node' . $field}[$row]) . "</{$field}>\n";
             }
             $out .= '      <feedback ' . $format->format($form->nodefeedback[$row]['format']) . ">\n";
@@ -612,9 +637,17 @@ class qtype_timeline extends question_type {
         $axis = axis::from_options($question);
         $titles = [];
         foreach ($question->nodetitle ?? [] as $row => $title) {
+            if (!empty($question->nodedistractor[$row])) {
+                continue;
+            }
             $target = axis::parse_value($axis->type, (string)$question->nodetarget[$row]);
             $tolerance = axis::parse_interval($axis->type, (string)$question->nodetolerance[$row]) ?? 0.0;
-            if ($target !== null && empty($question->nodedistractor[$row]) && !$axis->is_reachable($target, $tolerance)) {
+            $end = axis::parse_value($axis->type, (string)($question->nodetargetend[$row] ?? ''));
+            $endtolerance = axis::parse_interval($axis->type, (string)($question->nodeendtolerance[$row] ?? '')) ?? 0.0;
+            if (
+                ($target !== null && !$axis->is_reachable($target, $tolerance))
+                || ($target !== null && $end !== null && !$axis->is_reachable($end, $endtolerance))
+            ) {
                 $titles[] = s($title);
             }
         }
@@ -656,7 +689,8 @@ class qtype_timeline extends question_type {
         foreach ($format->getpath($data, ['#', 'card'], []) as $row => $card) {
             $qo->nodetitle[$row] = $format->getpath($card, ['#', 'title', 0, '#'], '');
             $qo->nodecontent[$row] = $format->import_text_with_files($card, ['#', 'content', 0], '', 'html');
-            foreach (['distractor', 'target', 'tolerance', 'lane', 'weight', 'layoutx', 'layouty'] as $field) {
+            // Files from 1.1 and earlier have no card ends: those cards mark single points.
+            foreach (self::XML_CARD_FIELDS as $field) {
                 $qo->{'node' . $field}[$row] = $format->getpath($card, ['#', $field, 0, '#'], '');
             }
             $qo->nodefeedback[$row] = $format->import_text_with_files($card, ['#', 'feedback', 0], '', 'html');

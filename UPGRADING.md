@@ -2,6 +2,16 @@
 
 Notes for administrators and developers upgrading the Timeline question type.
 
+## 1.2.0
+
+- Adds `targetend` (empty for cards that mark a point) and `endtolerance` to `qtype_timeline_nodes`. Existing cards,
+  backups and XML files without them are cards without an end, so existing questions keep their grades.
+- New axis type `datetime`, stored in whole minutes since 1970-01-01 00:00 without time zones. Intervals in the options
+  table keep the text the author typed, such as `15 min`.
+- A placement in a response may carry `x2`, the end of a period: `{"p": {"2": {"x": 600, "x2": 720}}}`. Responses without
+  it stay valid; such a period ends where it starts.
+- `gradingconfig` gains `intervalscoring` (`ends` or `overlap`); questions without it use `ends`.
+
 ## 1.1.0
 
 - Adds the `orientation` column to `qtype_timeline_options`. Existing questions, backups and XML files without it are

@@ -27,12 +27,14 @@
     * hasedges - Whether arrow tools are shown.
     * editable - Whether the user can change the canvas.
     * author - Whether this is the author editor.
+    * hasperiods - Whether cards with an end can be on the canvas.
 
     Example context (json):
     {
         "hasedges": true,
         "editable": true,
-        "author": false
+        "author": false,
+        "hasperiods": true
     }
 }}
 <div class="qtype_timeline-toolbar d-flex flex-wrap align-items-center gap-2 mb-2" role="toolbar" aria-label="{{#str}}toolbar, qtype_timeline{{/str}}">
@@ -68,6 +70,7 @@
         <li>{{#str}}keyhelplanes, qtype_timeline{{/str}}</li>
         {{#hasedges}}<li>{{#str}}keyhelpconnect, qtype_timeline{{/str}}</li>{{/hasedges}}
         <li>{{#str}}keyhelpremove, qtype_timeline{{/str}}</li>
+        {{#hasperiods}}<li>{{#str}}keyhelpend, qtype_timeline{{/str}}</li>{{/hasperiods}}
         {{#author}}<li>{{#str}}keyhelptolerance, qtype_timeline{{/str}}</li>{{/author}}
         <li>{{#str}}keyhelpundo, qtype_timeline{{/str}}</li>
         <li>{{#str}}keyhelpzoom, qtype_timeline{{/str}}</li>

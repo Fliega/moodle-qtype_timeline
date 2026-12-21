@@ -65,7 +65,7 @@ final class question_test extends \advanced_testcase {
      */
     public function test_correct_response_is_right_in_every_mode(): void {
         $this->resetAfterTest();
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $question = \qtype_timeline_test_helper::make($which);
             $correct = $question->get_correct_response();
             $this->assertNotEmpty($correct, $which);
@@ -75,6 +75,28 @@ final class question_test extends \advanced_testcase {
             $this->assertTrue($question->is_complete_response($correct));
             $this->assertNotEmpty($question->get_right_answer_summary());
         }
+    }
+
+    /**
+     * Periods on a date and time axis: right answer, summaries and responses from before periods existed.
+     */
+    public function test_schedule_periods(): void {
+        $this->resetAfterTest();
+        $question = \qtype_timeline_test_helper::make('schedule');
+        $this->assertSame([1, 2, 3], $question->get_duration_cards());
+        $summary = 'Stand-up: 09:00 to 09:15; Workshop: 10:00 to 12:00; Lunch break: 12:30 to 13:30; Release: 16:00';
+        $this->assertSame($summary, $question->get_right_answer_summary());
+        // Workshop starts right and ends 45 minutes late; the others are right.
+        $response = $this->answer([1 => ['x' => 540, 'x2' => 555], 2 => ['x' => 600, 'x2' => 765],
+            3 => ['x' => 750, 'x2' => 810], 4 => ['x' => 960]]);
+        [$fraction] = $question->grade_response($response);
+        // Workshop: start 1, end 1 - 30 / 30 = 0.
+        $this->assertEqualsWithDelta((3 + 0.5) / 4, $fraction, 1e-7);
+        $this->assertStringContainsString('Workshop: 10:00 to 12:45', $question->summarise_response($response));
+        // An answer without ends is still valid: each period ends where it starts.
+        $old = $this->answer([1 => ['x' => 540], 2 => ['x' => 600]]);
+        $this->assertTrue($question->is_complete_response($old));
+        $this->assertStringContainsString('Stand-up: 09:00 to 09:00', $question->summarise_response($old));
     }
 
     /**

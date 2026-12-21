@@ -172,7 +172,34 @@ class qtype_timeline_question extends question_graded_automatically {
             $this->axis,
             count($this->relationtypes),
             mode::has_edges($this->timelinemode),
+            $this->get_duration_cards(),
         );
+    }
+
+    /**
+     * Numbers of the cards that stand for a period.
+     *
+     * @return int[]
+     */
+    public function get_duration_cards(): array {
+        if (!mode::has_axis($this->timelinemode)) {
+            return [];
+        }
+        return array_keys(array_filter($this->cards, fn(card $card) => $card->is_duration()));
+    }
+
+    /**
+     * Text for a placed value, or for a period such as "08:00 – 09:30".
+     *
+     * @param array $place Placement.
+     * @return string
+     */
+    public function format_place(array $place): string {
+        $text = $this->axis->format_value($place['x']);
+        if (($place['x2'] ?? null) !== null) {
+            $text = get_string('period', 'qtype_timeline', ['start' => $text, 'end' => $this->axis->format_value($place['x2'])]);
+        }
+        return $text;
     }
 
     /**
@@ -193,6 +220,7 @@ class qtype_timeline_question extends question_graded_automatically {
                 $placements[$card->number] = [
                     'x' => $this->axis->answer_value($card->target, $card->tolerance),
                     'lane' => $uselanes ? ($card->lane ?? 1) : null,
+                    'x2' => $card->is_duration() ? $this->axis->answer_value($card->targetend, $card->endtolerance) : null,
                 ];
             } else {
                 // Cards without an author layout are spread in a grid.
@@ -241,7 +269,7 @@ class qtype_timeline_question extends question_graded_automatically {
             }
             $title = $this->cards[$number]->title;
             if ($this->axis->has_axis()) {
-                $text = $title . ': ' . $this->axis->format_value($place['x']);
+                $text = $title . ': ' . $this->format_place($place);
                 if ($place['lane'] !== null && isset($this->lanes[$place['lane']])) {
                     $text .= ' (' . $this->lanes[$place['lane']]->label . ')';
                 }

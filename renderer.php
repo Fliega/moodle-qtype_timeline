@@ -28,6 +28,8 @@ declare(strict_types=1);
 use qtype_timeline\grading\card_result;
 use qtype_timeline\grading\edge_result;
 use qtype_timeline\grading\grade_result;
+use qtype_timeline\local\axis;
+use qtype_timeline\local\card;
 use qtype_timeline\local\mode;
 use qtype_timeline\local\response;
 
@@ -69,6 +71,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             'fieldname' => $options->readonly ? '' : $qa->get_qt_field_name('answer'),
             'value' => $response->to_json(),
             'hasedges' => mode::has_edges($question->timelinemode),
+            'hasperiods' => (bool)$question->get_duration_cards(),
             'editable' => !$options->readonly,
             'author' => false,
             'banklabel' => get_string($options->readonly ? 'banklabelreview' : 'banklabel', 'qtype_timeline'),
@@ -118,6 +121,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                 'number' => $number,
                 'title' => format_string($card->title, true, ['context' => $context, 'escape' => false]),
                 'html' => $html,
+                'duration' => $question->axis->has_axis() && $card->is_duration(),
             ];
         }
         $lanes = [];
@@ -183,9 +187,12 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             }
             if ($options->rightanswer && $question->axis->has_axis() && !$card->isdistractor && $card->target !== null) {
                 $info['target'] = $question->axis->grading_target($card->target, $card->tolerance);
+                if ($card->is_duration()) {
+                    $info['targetend'] = $question->axis->grading_target($card->targetend, $card->endtolerance);
+                }
                 $info['targetlane'] = mode::has_lanes($question->timelinemode) && $question->lanes ? ($card->lane ?? 1) : null;
-                if ($cardresult && $cardresult->delta !== null && $status !== card_result::CORRECT) {
-                    $info['deltatext'] = get_string('offby', 'qtype_timeline', $question->axis->format_delta($cardresult->delta));
+                if ($status !== card_result::CORRECT) {
+                    $info['deltatext'] = $this->delta_text($question, $cardresult);
                 }
             }
             if ($options->feedback && $card->feedback !== '') {
@@ -261,6 +268,26 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
     }
 
     /**
+     * How far a misplaced card is off: one delta, or the deltas of the start and the end of a period.
+     *
+     * @param qtype_timeline_question $question Question.
+     * @param card_result|null $result Card result.
+     * @return string Empty when there is nothing to say.
+     */
+    protected function delta_text(qtype_timeline_question $question, ?card_result $result): string {
+        if (!$result || $result->delta === null) {
+            return '';
+        }
+        $axis = $question->axis;
+        if ($result->enddelta === null) {
+            return get_string('offby', 'qtype_timeline', $axis->format_delta($result->delta));
+        }
+        $text = fn(float $delta): string => abs($delta) < axis::EPSILON
+            ? get_string('ontarget', 'qtype_timeline') : $axis->format_delta($delta);
+        return get_string('offbyperiod', 'qtype_timeline', ['start' => $text($result->delta), 'end' => $text($result->enddelta)]);
+    }
+
+    /**
      * HTML to plain text for the canvas tooltips.
      *
      * @param string $html HTML.
@@ -294,10 +321,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             } else {
                 $status = $cardresult?->status ?? ($placed ? 'placed' : card_result::UNPLACED);
             }
-            $detail = '';
-            if ($cardresult && $cardresult->delta !== null && $status !== card_result::CORRECT) {
-                $detail = get_string('offby', 'qtype_timeline', $question->axis->format_delta($cardresult->delta));
-            }
+            $detail = $status === card_result::CORRECT ? '' : $this->delta_text($question, $cardresult);
             $state = $status === 'placed' ? 'correct' : $this->state_for_status($status, $cardresult);
             $items[] = [
                 'title' => format_string($card->title, true, ['context' => context::instance_by_id($question->contextid)]),
@@ -377,6 +401,26 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         return ['correct' => 'text-bg-success', 'partial' => 'text-bg-warning'][$state] ?? 'text-bg-danger';
     }
 
+    /**
+     * Text for the right place of a card, with its tolerance, such as "08:00 to 09:30 (± 15 min)".
+     *
+     * @param qtype_timeline_question $question Question.
+     * @param card $card Card with a target.
+     * @return string Escaped text.
+     */
+    protected function right_place(qtype_timeline_question $question, card $card): string {
+        $axis = $question->axis;
+        $tolerance = fn(float $value): string => $value > 0
+            ? ' ' . get_string('withtolerance', 'qtype_timeline', s(ltrim($axis->format_delta($value), '+'))) : '';
+        $text = s($axis->format_value($axis->grading_target($card->target, $card->tolerance))) . $tolerance($card->tolerance);
+        if (!$card->is_duration()) {
+            return $text;
+        }
+        $end = s($axis->format_value($axis->grading_target($card->targetend, $card->endtolerance)))
+            . $tolerance($card->endtolerance);
+        return get_string('period', 'qtype_timeline', ['start' => $text, 'end' => $end]);
+    }
+
     #[\Override]
     public function correct_response(question_attempt $qa) {
         /** @var qtype_timeline_question $question */
@@ -395,15 +439,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             }
             $text = $title;
             if ($question->axis->has_axis() && $card->target !== null) {
-                $target = $question->axis->grading_target($card->target, $card->tolerance);
-                $text .= ': ' . s($question->axis->format_value($target));
-                if ($card->tolerance > 0) {
-                    $text .= ' ' . get_string(
-                        'withtolerance',
-                        'qtype_timeline',
-                        s(ltrim($question->axis->format_delta($card->tolerance), '+'))
-                    );
-                }
+                $text .= ': ' . $this->right_place($question, $card);
                 if (mode::has_lanes($question->timelinemode) && $card->lane && isset($question->lanes[$card->lane])) {
                     $text .= ' (' . format_string($question->lanes[$card->lane]->label, true, ['context' => $context]) . ')';
                 }

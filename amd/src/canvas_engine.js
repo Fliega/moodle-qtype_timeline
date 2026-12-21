@@ -39,8 +39,9 @@ const STRINGKEYS = [
     'bankempty', 'cannotplace', 'cardpickcancelled', 'cardpicked', 'cardpickedplaced', 'cardplaced', 'cardplacedfree',
     'cardplacedlane', 'cardreturned', 'cardunplaced', 'connectcancelled', 'connectchoosesource', 'connectstart',
     'distractortag', 'edgeadded', 'edgedescription', 'edgeexists', 'edgelabelchanged', 'edgelabelfor',
-    'edgelistempty', 'edgelistheading', 'edgemissed', 'edgeremoved', 'edgeselected', 'nolabel', 'portin', 'portout',
-    'redone', 'removeedge', 'removeedgefor', 'tolerancechanged', 'undone', 'yearbce', 'zoomlevel'
+    'edgelistempty', 'edgelistheading', 'edgemissed', 'edgeremoved', 'edgeselected', 'endmodeoff', 'endmodeon', 'nolabel',
+    'period', 'portin', 'portout', 'redone', 'removeedge', 'removeedgefor', 'tolerancechanged', 'undone', 'yearbce',
+    'zoomlevel'
 ];
 
 const STATES = {correct: 'correct', near: 'partial', ordered: 'partial', incorrect: 'incorrect',
@@ -102,6 +103,7 @@ export class Canvas {
         this.connect = {active: false, sticky: false, from: null};
         this.selected = null;
         this.chosen = null;
+        this.endmode = null;
         this.gesture = null;
         this.history = new History(this.snapshot());
         this.region = (name) => root.querySelector(`[data-region="${name}"]`);
@@ -145,6 +147,9 @@ export class Canvas {
         }
         if (!this.cards.has(this.chosen)) {
             this.chosen = null;
+        }
+        if (!this.isPeriod(this.endmode)) {
+            this.endmode = null;
         }
         // Steps recorded for another state cannot be undone any more.
         if (this.fingerprint() !== before) {
@@ -226,7 +231,8 @@ export class Canvas {
                 return;
             }
             const samelane = !info.targetlane || (place && place.l === info.targetlane);
-            if (place && samelane && (info.status === 'correct' || Math.abs(place.x - info.target) < 1e-6)) {
+            const sameend = info.targetend === undefined || (place && Math.abs((place.x2 ?? place.x) - info.targetend) < 1e-6);
+            if (place && samelane && (info.status === 'correct' || (Math.abs(place.x - info.target) < 1e-6 && sameend))) {
                 return;
             }
             const ghost = html('div', PREFIX + 'card ' + PREFIX + 'ghost', this.cards.get(number).title);
@@ -394,7 +400,30 @@ export class Canvas {
         if (this.author && this.axis.real) {
             this.boxes.forEach((box, number) => this.drawHandles(box, number));
         }
+        if (!this.readonly) {
+            this.boxes.forEach((box, number) => this.drawEndHandle(box, number));
+        }
         this.layout.overlay();
+    }
+
+    /**
+     * Draws the handle that moves the end of a period.
+     *
+     * @param {object} box Card box.
+     * @param {number} number Card number.
+     */
+    drawEndHandle(box, number) {
+        const place = this.places.get(number);
+        if (!this.isPeriod(number) || place.x2 === undefined) {
+            return;
+        }
+        const {x, y} = this.layout.point(box.band, place.x2);
+        const handle = svg('g', {'class': `${PREFIX}endhandle${this.endmode === number ? ' ' + PREFIX + 'active' : ''}`,
+            'data-endhandle': number});
+        handle.append(svg('circle', {cx: x, cy: y, r: this.touch ? 22 : 12, 'class': PREFIX + 'handlearea'}),
+            svg('circle', {cx: x, cy: y, r: 7}));
+        handle.addEventListener('pointerdown', (event) => this.dragEnd(event, number));
+        this.front.append(handle);
     }
 
     /**
@@ -480,7 +509,8 @@ export class Canvas {
         if (!this.axis.real) {
             return fill(this.strings.cardplacedfree, {card, x: Math.round(place.x * 100), y: Math.round(place.y * 100)});
         }
-        const position = this.axis.format(place.x);
+        const position = place.x2 === undefined ? this.axis.format(place.x)
+            : fill(this.strings.period, {start: this.axis.format(place.x), end: this.axis.format(place.x2)});
         const number2 = this.laneOf(place.l);
         const lane = this.lanes.find((candidate) => candidate.number === number2);
         return lane ? fill(this.strings.cardplacedlane, {card, position, lane: lane.label})
@@ -676,7 +706,8 @@ export class Canvas {
         return JSON.stringify([
             this.mode, type, min, max, this.lanes.map((lane) => lane.number), this.labels,
             [...this.cards.values()].map((card) => [card.number, card.distractor]),
-            [...this.places].map(([number, place]) => [number, place.x, place.y, this.laneOf(place.l)]).sort((a, b) => a[0] - b[0]),
+            [...this.places].map(([number, place]) => [number, place.x, place.y, this.laneOf(place.l), place.x2])
+                .sort((a, b) => a[0] - b[0]),
             this.edges.map((edge) => edgeKey(edge) + ':' + edge.label).sort(),
             [...this.tolerances].filter(([, tolerance]) => tolerance).sort((a, b) => a[0] - b[0]),
         ]);
@@ -746,19 +777,33 @@ export class Canvas {
             this.announce(fill(this.strings.cannotplace, card.title));
             return;
         }
-        this.places.set(number, this.cleanPlace(place));
+        this.places.set(number, this.cleanPlace(place, number));
         this.changed({type: 'place', number});
         this.reveal(number);
         this.announce(this.describe(number));
     }
 
     /**
+     * Whether a card stands for a period with a start and an end.
+     *
+     * @param {number|null} number Card number.
+     * @returns {boolean}
+     */
+    isPeriod(number) {
+        const card = this.cards.get(number);
+        return Boolean(card && card.duration && this.axis.real);
+    }
+
+    /**
      * Brings a position into the allowed range.
      *
+     * A period keeps its length when it moves. One that comes from the bank is one major tick long.
+     *
      * @param {object} place Raw position.
+     * @param {number|null} number Card number, to give a period its end.
      * @returns {object}
      */
-    cleanPlace(place) {
+    cleanPlace(place, number = null) {
         if (!this.axis.real) {
             const round = (value) => Number(clamp(value, 0, 1).toFixed(5));
             return {x: round(place.x), y: round(place.y ?? 0.5)};
@@ -767,7 +812,63 @@ export class Canvas {
         if (this.lanes.length) {
             clean.l = this.laneOf(place.l);
         }
+        if (this.isPeriod(number)) {
+            const old = this.places.get(number);
+            let end = place.x2;
+            if (end === undefined) {
+                end = old && old.x2 !== undefined ? clean.x + old.x2 - old.x : clean.x + this.axis.tick;
+            }
+            clean.x2 = this.axis.normalise(Math.max(end, clean.x));
+        }
         return clean;
+    }
+
+    /**
+     * Moves the end of a period.
+     *
+     * @param {number} number Card number.
+     * @param {number} value Raw end.
+     */
+    setEnd(number, value) {
+        const place = this.places.get(number);
+        const end = this.axis.normalise(Math.max(value, place.x));
+        if (end === place.x2) {
+            return;
+        }
+        this.places.set(number, {...place, x2: end});
+        this.changed({type: 'place', number});
+        this.announce(this.describe(number));
+    }
+
+    /**
+     * Drags the end of a period.
+     *
+     * @param {PointerEvent} start Pointer event.
+     * @param {number} number Card number.
+     */
+    dragEnd(start, number) {
+        start.preventDefault();
+        start.stopPropagation();
+        this.gesture = {};
+        this.track((event) => this.setEnd(number, this.layout.valueAt(event)), () => {
+            this.gesture = null;
+            this.ignoreClick();
+        });
+    }
+
+    /**
+     * Lets the arrow keys move the end of a period, or the whole card again.
+     *
+     * @param {number} number Card number.
+     */
+    toggleEndMode(number) {
+        if (!this.isPeriod(number) || !this.places.has(number)) {
+            return;
+        }
+        this.endmode = this.endmode === number ? null : number;
+        this.drawEdges();
+        const title = this.cards.get(number).title;
+        this.announce(fill(this.endmode === number ? this.strings.endmodeon : this.strings.endmodeoff, title));
     }
 
     /**
@@ -783,6 +884,9 @@ export class Canvas {
         this.edges = this.edges.filter((edge) => !removed.includes(edge));
         if (this.connect.from === number) {
             this.connect.from = null;
+        }
+        if (this.endmode === number) {
+            this.endmode = null;
         }
         if (this.selected && !this.findEdge(this.selected)) {
             this.selected = null;
@@ -929,7 +1033,7 @@ export class Canvas {
      */
     describeTolerance(number) {
         return fill(this.strings.tolerancechanged,
-            {card: this.cards.get(number).title, tolerance: this.tolerances.get(number) || 0});
+            {card: this.cards.get(number).title, tolerance: this.axis.formatDistance(this.tolerances.get(number) || 0)});
     }
 
     // Choosing a card first and its place second, for touch screens and for everyone who cannot drag.
@@ -1361,6 +1465,7 @@ export class Canvas {
             'Delete': () => this.unplace(number),
             'Backspace': () => this.unplace(number),
             'c': () => placed && this.hasedges && this.startConnect(number, false),
+            'e': () => this.toggleEndMode(number),
             '+': () => this.nudgeTolerance(number, 1),
             '-': () => this.nudgeTolerance(number, -1),
         };
@@ -1410,6 +1515,12 @@ export class Canvas {
         const delta = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
         if (!place || !delta) {
             return false;
+        }
+        if (this.endmode === number && place.x2 !== undefined) {
+            // Only the keys along the axis move the end.
+            const moved = this.layout.nudge({x: place.x2, l: place.l}, delta, event.shiftKey);
+            this.setEnd(number, moved.x);
+            return true;
         }
         this.place(number, this.layout.nudge(place, delta, event.shiftKey));
         return true;

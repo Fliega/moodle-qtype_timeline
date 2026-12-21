@@ -26,6 +26,7 @@
 declare(strict_types=1);
 
 use qtype_timeline\local\axis;
+use qtype_timeline\local\grading_config;
 use qtype_timeline\local\mode;
 use qtype_timeline\local\orientation;
 
@@ -97,7 +98,7 @@ class qtype_timeline_edit_form extends question_edit_form {
         ));
 
         $types = [];
-        foreach ([axis::TYPE_DATE, axis::TYPE_NUMERIC, axis::TYPE_STEPS] as $type) {
+        foreach (qtype_timeline::AXIS_TYPES as $type) {
             $types[$type] = get_string('axistype' . $type, 'qtype_timeline');
         }
         $mform->addElement('select', 'axistype', get_string('axistype', 'qtype_timeline'), $types);
@@ -114,6 +115,7 @@ class qtype_timeline_edit_form extends question_edit_form {
         $mform->setDefault('tickinterval', '20');
         $mform->setDefault('minortickinterval', '1');
         $mform->hideIf('axisunit', 'axistype', 'eq', axis::TYPE_DATE);
+        $mform->hideIf('axisunit', 'axistype', 'eq', axis::TYPE_DATETIME);
 
         $mform->addElement('advcheckbox', 'snaptoticks', get_string('snaptoticks', 'qtype_timeline'));
         $mform->addHelpButton('snaptoticks', 'snaptoticks', 'qtype_timeline');
@@ -154,6 +156,7 @@ class qtype_timeline_edit_form extends question_edit_form {
             'editable' => true,
             'author' => true,
             'hasedges' => true,
+            'hasperiods' => true,
         ]);
         $mform->addElement('static', 'canvaseditor', '', $html);
         $PAGE->requires->js_call_amd('qtype_timeline/author_timeline', 'init');
@@ -242,6 +245,8 @@ class qtype_timeline_edit_form extends question_edit_form {
             $mform->createElement('advcheckbox', 'nodedistractor', get_string('isdistractor', 'qtype_timeline')),
             $mform->createElement('text', 'nodetarget', get_string('cardtarget', 'qtype_timeline'), ['size' => 14]),
             $mform->createElement('text', 'nodetolerance', get_string('cardtolerance', 'qtype_timeline'), ['size' => 8]),
+            $mform->createElement('text', 'nodetargetend', get_string('cardtargetend', 'qtype_timeline'), ['size' => 14]),
+            $mform->createElement('text', 'nodeendtolerance', get_string('cardendtolerance', 'qtype_timeline'), ['size' => 8]),
             $mform->createElement('select', 'nodelane', get_string('cardlane', 'qtype_timeline'), $lanes),
             $mform->createElement('text', 'nodeweight', get_string('cardweight', 'qtype_timeline'), ['size' => 5]),
             $mform->createElement('hidden', 'nodelayoutx', ''),
@@ -262,6 +267,10 @@ class qtype_timeline_edit_form extends question_edit_form {
                 'hideif' => ['nodedistractor', 'checked']],
             'nodetolerance' => ['type' => PARAM_RAW_TRIMMED, 'default' => '0',
                 'helpbutton' => ['cardtolerance', 'qtype_timeline'], 'hideif' => ['nodedistractor', 'checked']],
+            'nodetargetend' => ['type' => PARAM_RAW_TRIMMED, 'helpbutton' => ['cardtargetend', 'qtype_timeline'],
+                'hideif' => ['nodedistractor', 'checked']],
+            'nodeendtolerance' => ['type' => PARAM_RAW_TRIMMED, 'helpbutton' => ['cardendtolerance', 'qtype_timeline'],
+                'hideif' => ['nodedistractor', 'checked']],
             'nodelane' => ['type' => PARAM_INT, 'hideif' => ['nodedistractor', 'checked']],
             'nodeweight' => ['type' => PARAM_RAW_TRIMMED, 'default' => '1',
                 'helpbutton' => ['cardweight', 'qtype_timeline'], 'hideif' => ['nodedistractor', 'checked']],
@@ -290,7 +299,7 @@ class qtype_timeline_edit_form extends question_edit_form {
                     ['class' => 'qtype_timeline-cardheading h6 mt-3 mb-0']
                 ));
             }
-            foreach (['nodetarget', 'nodetolerance'] as $field) {
+            foreach (['nodetarget', 'nodetolerance', 'nodetargetend', 'nodeendtolerance'] as $field) {
                 if ($mform->elementExists("{$field}[{$i}]")) {
                     $mform->hideIf("{$field}[{$i}]", 'timelinemode', 'eq', mode::CAUSAL);
                 }
@@ -382,7 +391,7 @@ class qtype_timeline_edit_form extends question_edit_form {
      */
     protected function add_grading_fields(MoodleQuickForm $mform): void {
         $mform->addElement('header', 'gradingheader', get_string('gradingheader', 'qtype_timeline'));
-        $defaults = \qtype_timeline\local\grading_config::defaults();
+        $defaults = grading_config::defaults();
         $fractions = [];
         foreach (range(0, 100, 5) as $percent) {
             $fractions[(string)($percent / 100)] = $percent . '%';
@@ -401,6 +410,14 @@ class qtype_timeline_edit_form extends question_edit_form {
         $mform->setDefault('falloff', '0');
         $mform->addHelpButton('falloff', 'falloff', 'qtype_timeline');
         $mform->hideIf('falloff', 'timelinemode', 'eq', mode::CAUSAL);
+
+        $scorings = [];
+        foreach ([grading_config::INTERVAL_ENDS, grading_config::INTERVAL_OVERLAP] as $name) {
+            $scorings[$name] = get_string('intervalscoring' . $name, 'qtype_timeline');
+        }
+        $mform->addElement('select', 'intervalscoring', get_string('intervalscoring', 'qtype_timeline'), $scorings);
+        $mform->addHelpButton('intervalscoring', 'intervalscoring', 'qtype_timeline');
+        $mform->hideIf('intervalscoring', 'timelinemode', 'eq', mode::CAUSAL);
 
         $mform->addElement('select', 'lanemultiplier', get_string('lanemultiplier', 'qtype_timeline'), $fractions);
         $mform->setDefault('lanemultiplier', (string)$defaults->lanemultiplier);
@@ -530,7 +547,7 @@ class qtype_timeline_edit_form extends question_edit_form {
                 }
             }
             $falloff = trim((string)($fromform['falloff'] ?? '0'));
-            if ($falloff !== '' && axis::parse_interval(axis::TYPE_NUMERIC, $falloff) === null) {
+            if ($falloff !== '' && axis::parse_interval($type, $falloff) === null) {
                 $errors['falloff'] = get_string('errornotnegative', 'qtype_timeline');
             }
         }
@@ -592,12 +609,14 @@ class qtype_timeline_edit_form extends question_edit_form {
                     $errors["nodetarget[{$row}]"] = get_string('errortargetrange', 'qtype_timeline');
                 }
                 $tolerance = trim((string)($fromform['nodetolerance'][$row] ?? ''));
-                $distance = $tolerance === '' ? 0.0 : axis::parse_interval(axis::TYPE_NUMERIC, $tolerance);
+                $distance = $tolerance === '' ? 0.0 : axis::parse_interval($type, $tolerance);
                 if ($distance === null) {
                     $errors["nodetolerance[{$row}]"] = get_string('errornotnegative', 'qtype_timeline');
                 } else if ($axis && !isset($errors["nodetarget[{$row}]"]) && !$axis->is_reachable($target, $distance)) {
                     $errors["nodetarget[{$row}]"] = $this->unreachable_error($axis, $target);
                 }
+                $start = isset($errors["nodetarget[{$row}]"]) ? null : $target;
+                $errors += $this->validate_card_end($fromform, $row, $type, $axis, $start, [$min, $max]);
             }
             $weight = trim((string)($fromform['nodeweight'][$row] ?? ''));
             if ($weight !== '' && axis::parse_interval(axis::TYPE_NUMERIC, $weight) === null) {
@@ -683,6 +702,45 @@ class qtype_timeline_edit_form extends question_edit_form {
     }
 
     /**
+     * Checks the end of a duration card.
+     *
+     * @param array $fromform Submitted data.
+     * @param int $row Card row.
+     * @param string $type Axis type.
+     * @param axis|null $axis Axis, null when its settings are not valid.
+     * @param float|null $target Valid target of the card, null when it has none.
+     * @param array $range Lower and upper bound of the axis (null when not valid).
+     * @return array Errors keyed by field.
+     */
+    private function validate_card_end(array $fromform, int $row, string $type, ?axis $axis, ?float $target, array $range): array {
+        $raw = trim((string)($fromform['nodetargetend'][$row] ?? ''));
+        $toleranceraw = trim((string)($fromform['nodeendtolerance'][$row] ?? ''));
+        if ($raw === '') {
+            return $toleranceraw === '' || $toleranceraw === '0' ? []
+                : ["nodetargetend[{$row}]" => get_string('errorendtolerancewithoutend', 'qtype_timeline')];
+        }
+        $end = axis::parse_value($type, $raw);
+        [$min, $max] = $range;
+        if ($end === null) {
+            return ["nodetargetend[{$row}]" => get_string('errorinvalidvalue', 'qtype_timeline', $this->value_hint($type))];
+        }
+        if ($min !== null && $max !== null && ($end < $min || $end > $max)) {
+            return ["nodetargetend[{$row}]" => get_string('errortargetrange', 'qtype_timeline')];
+        }
+        if ($target !== null && $end <= $target) {
+            return ["nodetargetend[{$row}]" => get_string('errorendbeforestart', 'qtype_timeline')];
+        }
+        $distance = $toleranceraw === '' ? 0.0 : axis::parse_interval($type, $toleranceraw);
+        if ($distance === null) {
+            return ["nodeendtolerance[{$row}]" => get_string('errornotnegative', 'qtype_timeline')];
+        }
+        if ($axis && !$axis->is_reachable($end, $distance)) {
+            return ["nodetargetend[{$row}]" => $this->unreachable_error($axis, $end)];
+        }
+        return [];
+    }
+
+    /**
      * Error for a target on which no card can land, with the ways to repair it.
      *
      * @param axis $axis Axis.
@@ -694,7 +752,8 @@ class qtype_timeline_edit_form extends question_edit_form {
         return get_string('errorunreachable', 'qtype_timeline', [
             'nearest' => $axis->format_input($nearest),
             // Rounded up, so that the suggested tolerance is always enough.
-            'tolerance' => axis::format_number(ceil(abs($nearest - $target) * 1000 - 1e-6) / 1000, 3),
+            'tolerance' => $axis->type === axis::TYPE_DATETIME ? axis::format_interval(ceil(abs($nearest - $target) - 1e-6))
+                : axis::format_number(ceil(abs($nearest - $target) * 1000 - 1e-6) / 1000, 3),
         ]);
     }
 

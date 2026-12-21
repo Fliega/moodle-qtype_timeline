@@ -31,6 +31,11 @@ use qtype_timeline\local\response;
  * minimum credit for correct relative order, and a multiplier for the wrong
  * swimlane. The axis score is the weighted mean over those cards.
  *
+ * Duration cards are scored either by both ends (the mean of the start and
+ * end scores) or by their overlap with the right period (intersection over
+ * union, full credit when both ends are within their tolerance). Order
+ * fallback compares start values.
+ *
  * @package    qtype_timeline
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
  * @author     Fliega
@@ -76,6 +81,53 @@ final class axis_grader {
     }
 
     /**
+     * Overlap score of a placed period: intersection over union of the two periods.
+     *
+     * @param float $start Placed start.
+     * @param float $end Placed end.
+     * @param float $targetstart Right start.
+     * @param float $targetend Right end.
+     * @return float From 0 to 1.
+     */
+    public static function overlap_score(float $start, float $end, float $targetstart, float $targetend): float {
+        $union = max($end, $targetend) - min($start, $targetstart);
+        if ($union <= axis::EPSILON) {
+            // Both periods are the same single point.
+            return 1.0;
+        }
+        $intersection = max(0.0, min($end, $targetend) - max($start, $targetstart));
+        return max(0.0, min(1.0, $intersection / $union));
+    }
+
+    /**
+     * Scores where a card was placed, before order fallback and lanes.
+     *
+     * @param card $card Card with a target.
+     * @param array $place Placement from the response.
+     * @return array{0: float, 1: float, 2: ?float} Score, start delta and end delta (null for point cards).
+     */
+    private function score_place(card $card, array $place): array {
+        // With snapping, a card may not be able to reach its target: grade against the nearest place it can reach.
+        $target = $this->axis->grading_target($card->target, $card->tolerance);
+        $start = self::position_score($place['x'], $target, $card->tolerance, $this->config->falloff);
+        $delta = round($place['x'] - $target, 6);
+        if (!$card->is_duration()) {
+            return [$start, $delta, null];
+        }
+        $targetend = $this->axis->grading_target($card->targetend, $card->endtolerance);
+        $x2 = $place['x2'] ?? $place['x'];
+        $end = self::position_score($x2, $targetend, $card->endtolerance, $this->config->falloff);
+        $enddelta = round($x2 - $targetend, 6);
+        if ($start >= 1.0 && $end >= 1.0) {
+            return [1.0, $delta, $enddelta];
+        }
+        if ($this->config->intervalscoring === grading_config::INTERVAL_OVERLAP) {
+            return [self::overlap_score($place['x'], $x2, $target, $targetend), $delta, $enddelta];
+        }
+        return [($start + $end) / 2, $delta, $enddelta];
+    }
+
+    /**
      * Grades all cards.
      *
      * @param card[] $cards Cards keyed by number.
@@ -109,9 +161,7 @@ final class axis_grader {
             if (!$place) {
                 $result = new card_result($card->number, card_result::UNPLACED, 0.0);
             } else {
-                // With snapping, a card may not be able to reach its target: grade against the nearest place it can reach.
-                $target = $this->axis->grading_target($card->target, $card->tolerance);
-                $pos = self::position_score($place['x'], $target, $card->tolerance, $this->config->falloff);
+                [$pos, $delta, $enddelta] = $this->score_place($card, $place);
                 $status = $pos >= 1.0 ? card_result::CORRECT : ($pos > 0 ? card_result::NEAR : card_result::INCORRECT);
                 if ($pos < $this->config->ordercredit && $this->config->orderfallback && isset($ordered[$card->number])) {
                     $pos = $this->config->ordercredit;
@@ -124,7 +174,7 @@ final class axis_grader {
                         $pos *= $this->config->lanemultiplier;
                     }
                 }
-                $result = new card_result($card->number, $status, $pos, round($place['x'] - $target, 6), $lanecorrect);
+                $result = new card_result($card->number, $status, $pos, $delta, $lanecorrect, $enddelta);
             }
             $results[$card->number] = $result;
             $weighted += $card->weight * $result->score;

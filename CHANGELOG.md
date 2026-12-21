@@ -2,6 +2,19 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 1.2.0
+
+### Added
+- Date and time axis: positions in exact minutes, written as 2026-03-01 08:30 or, for a single day, as 08:30.
+  Intervals and tolerances take a unit: 15 min, 2 h, 1 d or 1 w. The date axis in years is unchanged.
+- Cards with an end stand for a period. Students drag the card and the handle at its end, or press E to move the end with
+  the arrow keys. Each end has its own tolerance.
+- Scoring of periods: start and end separately (default), or by overlap with the right period. Order credit compares the
+  starts.
+- Review shows how far both ends are off and the right period as a dashed outline.
+- Backup, restore, Moodle XML and the visual editor carry the new fields. Questions, files and answers from 1.1 and earlier
+  keep working and keep their grades.
+
 ## 1.1.0
 
 ### Fixed

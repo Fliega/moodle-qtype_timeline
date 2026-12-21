@@ -16,7 +16,7 @@ Everything runs inside the Moodle page, with no external scripts or services, so
 
 | Mode | Students | Example |
 |---|---|---|
-| Proportional scale | place cards on an axis of dates, numbers or steps | History, geology, pH values |
+| Proportional scale | place cards on an axis of dates, times, numbers or steps | History, geology, pH values, a conference day |
 | Multi-track swimlanes | choose the position and the lane | Politics, science and culture side by side |
 | Causal chain | connect cards with arrows on a free canvas | Metabolic pathways, troubleshooting |
 | Hybrid causal timeline | place cards on the axis and connect them | Outbreaks, chains of liability |
@@ -25,6 +25,8 @@ Everything runs inside the Moodle page, with no external scripts or services, so
 
 - **Visual answer key.** Drag cards to their target, drag the handles to widen the tolerance, draw the expected arrows. The same values can be typed into the form.
 - **Fair grading.** Full credit inside the tolerance, falling credit outside it, optional credit for the right order, reduced credit for the wrong lane. Arrows are graded by precision and recall, with optional credit for a wrong label or an indirect link.
+- **Times of day.** A date and time axis measures exact minutes, from a single day (08:00 to 18:00) to several weeks, with intervals such as 15 min, 2 h or 1 d.
+- **Periods.** A card with an end stands for a shift, a reign or an incubation period. Students drag both ends, or use the keyboard, and each end has its own tolerance.
 - **Distractor cards.** Plausible cards that should stay in the bank, with a penalty you choose.
 - **Rich cards.** Images, audio and formulas in card content.
 - **Readable when crowded.** Cards that are close together stack above their pins. Zoom, pan and an overview strip help with dense timelines.
@@ -99,6 +101,8 @@ For a card at distance *d* from its target, with tolerance *t* and falloff margi
 
 When cards snap to the ticks, the form refuses a target that no card can reach within its tolerance and names the nearest tick instead. Questions imported or saved before version 1.1.0 with such a target are graded from the nearest tick, so the right answer always earns full marks.
 
+A card with an end is scored by both ends, each as above, and earns the mean of the two. Alternatively, choose overlap scoring: the card earns the share of the placed and the right period that overlaps, and full credit when both ends are within their tolerance.
+
 The position score is the weighted mean of all cards. The arrow score is the F1 value of the arrows drawn against the arrows expected. Hybrid questions combine both with the weight you set, and each placed distractor is deducted at the end.
 
 ## Capabilities, web services and privacy
@@ -107,14 +111,15 @@ The plugin adds no capabilities and no web services; the question bank permissio
 
 ## Limitations
 
-- Dates use the Gregorian calendar and are measured in years; times of day are not supported.
+- Dates use the Gregorian calendar. Date axes are measured in years; date and time axes in minutes, without time zones or daylight saving time.
 - Positions on the free canvas of a causal chain are not graded, only the arrows and distractors.
 - Attempts cannot be regraded with a version that has another mode or another number of cards.
 
 ## Roadmap
 
-- Times of day on date axes.
+- Import of cards from a table, and sample questions to start from.
 - More arrow label presets.
+- Regrading after cards were added or removed.
 
 ## Contributing and support
 

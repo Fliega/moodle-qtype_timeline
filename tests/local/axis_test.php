@@ -53,6 +53,17 @@ final class axis_test extends \advanced_testcase {
             'steps fraction' => ['steps', '1.5', null],
             'empty' => ['numeric', '', null],
             'too large' => ['numeric', '1e20', null],
+            'time of day' => ['datetime', '08:30', 510.0],
+            'end of day' => ['datetime', '24:00', 1440.0],
+            'time too late' => ['datetime', '24:01', null],
+            'minutes too large' => ['datetime', '8:60', null],
+            'epoch' => ['datetime', '1970-01-01', 0.0],
+            'date and time' => ['datetime', '2026-03-01 08:30', 29538720.0 + 510],
+            'date with T' => ['datetime', '2026-03-01T08:30', 29538720.0 + 510],
+            'before epoch' => ['datetime', '1969-12-31 23:59', -1.0],
+            'leap day' => ['datetime', '2024-02-29', 28486080.0],
+            'no leap day' => ['datetime', '2023-02-29', null],
+            'datetime number' => ['datetime', '510', null],
         ];
     }
 
@@ -154,6 +165,84 @@ final class axis_test extends \advanced_testcase {
         $this->assertEquals(1776.0, $free->grading_target(1776, 0));
         $causal = axis::from_options((object)['timelinemode' => 'causal']);
         $this->assertTrue($causal->is_reachable(5, 0));
+    }
+
+    /**
+     * Day numbers match the calendar both ways, far from the epoch too.
+     */
+    public function test_civil_days(): void {
+        $this->assertSame(0, axis::days_from_civil(1970, 1, 1));
+        $this->assertSame(-719468, axis::days_from_civil(0, 3, 1));
+        $this->assertSame(20513, axis::days_from_civil(2026, 3, 1));
+        foreach ([[-44, 3, 15], [1, 1, 1], [1600, 2, 29], [1969, 12, 31], [2000, 2, 29], [2100, 3, 1], [9999, 12, 31]] as $date) {
+            $this->assertSame($date, axis::civil_from_days(axis::days_from_civil(...$date)));
+        }
+    }
+
+    /**
+     * Intervals of date and time axes take units and must be whole minutes.
+     */
+    public function test_datetime_intervals(): void {
+        $this->assertEquals(15.0, axis::parse_interval('datetime', '15'));
+        $this->assertEquals(15.0, axis::parse_interval('datetime', '15 min'));
+        $this->assertEquals(90.0, axis::parse_interval('datetime', '1.5 h'));
+        $this->assertEquals(90.0, axis::parse_interval('datetime', '1,5 hours'));
+        $this->assertEquals(1440.0, axis::parse_interval('datetime', '1d'));
+        $this->assertEquals(20160.0, axis::parse_interval('datetime', '2 Weeks'));
+        $this->assertNull(axis::parse_interval('datetime', '0.5'));
+        $this->assertNull(axis::parse_interval('datetime', '2 years'));
+        $this->assertNull(axis::parse_interval('datetime', '-1 h'));
+        $this->assertSame('90 min', axis::format_interval(90));
+        $this->assertSame('2 h', axis::format_interval(120));
+        $this->assertSame('1 d', axis::format_interval(1440));
+        $this->assertSame('2 w', axis::format_interval(20160));
+        $this->assertSame('0', axis::format_interval(0));
+        // A number without a unit stays a plain number on other axes.
+        $this->assertEquals(1.5, axis::parse_interval('numeric', '1.5'));
+        $this->assertNull(axis::parse_interval('numeric', '2 h'));
+    }
+
+    /**
+     * A day schedule shows times, a longer axis dates and times, a daily one dates only.
+     */
+    public function test_datetime_axis(): void {
+        $this->resetAfterTest();
+        $day = axis::from_options((object)['axistype' => 'datetime', 'axismin' => '08:00', 'axismax' => '18:00',
+            'tickinterval' => '1 h', 'minortickinterval' => '15 min', 'snaptoticks' => 1]);
+        $this->assertTrue($day->is_time_only());
+        $this->assertEquals(60.0, $day->tick);
+        $this->assertEquals(15.0, $day->minortick);
+        $this->assertSame(0, $day->decimals());
+        $this->assertEquals(540.0, $day->normalise(547));
+        $this->assertSame('09:00', $day->format_value(540));
+        $this->assertSame('09:00', $day->format_input(540));
+        $this->assertSame('+1 h 30 min', $day->format_delta(90));
+        $this->assertSame('-5 min', $day->format_delta(-5));
+        $this->assertSame('0 min', $day->format_delta(0));
+        $this->assertFalse($day->is_reachable(545, 0));
+        $this->assertTrue($day->is_reachable(545, 5));
+
+        $week = axis::from_options((object)['axistype' => 'datetime', 'axismin' => '2026-03-02', 'axismax' => '2026-03-09',
+            'tickinterval' => '1 d', 'minortickinterval' => '6 h', 'snaptoticks' => 0]);
+        $this->assertFalse($week->is_time_only());
+        $this->assertTrue($week->shows_time());
+        $value = axis::parse_value('datetime', '2026-03-04 13:07');
+        $this->assertEquals($value, $week->normalise($value + 0.4));
+        $this->assertSame('2026-03-04 13:07', $week->format_value($value));
+        $this->assertSame('2026-03-04 13:07', $week->format_input($value));
+        $this->assertSame('+1 d 2 h', $week->format_delta(1560));
+
+        $daily = axis::from_options((object)['axistype' => 'datetime', 'axismin' => '2026-01-01', 'axismax' => '2026-03-01',
+            'tickinterval' => '1 w', 'minortickinterval' => '1 d', 'snaptoticks' => 1]);
+        $this->assertFalse($daily->shows_time());
+        $this->assertSame('2026-01-15', $daily->format_value(axis::parse_value('datetime', '2026-01-15')));
+        // A value off midnight keeps its time in the author field, so it reads back unchanged.
+        $this->assertSame('2026-01-15 12:00', $daily->format_input(axis::parse_value('datetime', '2026-01-15 12:00')));
+
+        // Missing intervals give a readable one.
+        $plain = axis::from_options((object)['axistype' => 'datetime', 'axismin' => '00:00', 'axismax' => '24:00']);
+        $this->assertEquals(180.0, $plain->tick);
+        $this->assertSame('24:00', $plain->format_value(1440));
     }
 
     /**

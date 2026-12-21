@@ -23,7 +23,7 @@
  */
 
 import Pending from 'core/pending';
-import {formatNumber, parseInterval, parseValue} from 'qtype_timeline/axis';
+import {parseInterval, parseValue} from 'qtype_timeline/axis';
 import {Canvas, edgeKey, fill, loadStrings} from 'qtype_timeline/canvas_engine';
 
 const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoemptycard', 'authorproblems', 'cardnumber',
@@ -141,13 +141,13 @@ class AuthorEditor {
         const type = this.value('axistype');
         const min = parseValue(type, this.value('axismin'));
         const max = parseValue(type, this.value('axismax'));
-        const tick = parseInterval(this.value('tickinterval'));
+        const tick = parseInterval(this.value('tickinterval'), type);
         if (min === null || max === null || max <= min || !tick || (max - min) / tick > 400) {
             return null;
         }
-        const minor = parseInterval(this.value('minortickinterval')) || 0;
+        const minor = parseInterval(this.value('minortickinterval'), type) || 0;
         const minortick = minor < tick && (max - min) / (minor || 1) <= 4000 ? minor : 0;
-        return {type, min, max, tick, minortick, unit: type === 'date' ? '' : this.value('axisunit'),
+        return {type, min, max, tick, minortick, unit: ['date', 'datetime'].includes(type) ? '' : this.value('axisunit'),
             snap: this.value('snaptoticks') !== ''};
     }
 
@@ -188,7 +188,27 @@ class AuthorEditor {
             return x === null || y === null ? null : {x, y};
         }
         const x = parseValue(axis.type, this.value('nodetarget', row));
-        return x === null || x < axis.min || x > axis.max ? null : {x, l: Number(this.value('nodelane', row))};
+        if (x === null || x < axis.min || x > axis.max) {
+            return null;
+        }
+        const place = {x, l: Number(this.value('nodelane', row))};
+        const end = this.readEnd(axis, row);
+        if (end !== null && end > x) {
+            place.x2 = end;
+        }
+        return place;
+    }
+
+    /**
+     * Reads the end of a period.
+     *
+     * @param {object} axis Axis settings.
+     * @param {number} row Card row.
+     * @returns {number|null} Null for a card that marks a single point.
+     */
+    readEnd(axis, row) {
+        const end = axis.type === 'none' ? null : parseValue(axis.type, this.value('nodetargetend', row));
+        return end === null || end < axis.min || end > axis.max ? null : end;
     }
 
     /**
@@ -199,7 +219,8 @@ class AuthorEditor {
         const axis = this.readAxis(mode);
         const cards = this.rows('nodetitle').filter((row) => this.value('nodetitle', row) !== '')
             .map((row) => ({number: row + 1, title: this.value('nodetitle', row), html: '',
-                distractor: this.value('nodedistractor', row) !== ''}));
+                distractor: this.value('nodedistractor', row) !== '',
+                duration: Boolean(axis) && this.value('nodedistractor', row) === '' && this.readEnd(axis, row) !== null}));
         this.region('canvasarea').hidden = !axis || !cards.length;
         this.message(cards.length ? '' : this.strings.authornocards);
         if (!axis) {
@@ -225,7 +246,8 @@ class AuthorEditor {
             author: true,
             readonly: false,
             response: {p: places, e: this.readEdges(labels)},
-            tolerances: cards.map((card) => [card.number, parseInterval(this.value('nodetolerance', card.number - 1)) || 0]),
+            tolerances: cards.map((card) => [card.number,
+                parseInterval(this.value('nodetolerance', card.number - 1), axis.type) || 0]),
         });
         this.problems(cards.filter((card) => !card.distractor && !places[card.number] && axis.type !== 'none'
             && this.value('nodetarget', card.number - 1) !== ''));
@@ -263,7 +285,7 @@ class AuthorEditor {
             place: () => this.writePlace(change.number),
             unplace: () => this.writeUnplace(change),
             tolerance: () => this.set('nodetolerance', change.number - 1,
-                formatNumber(this.canvas.tolerances.get(change.number), 6)),
+                this.canvas.axis.formatDistance(this.canvas.tolerances.get(change.number))),
             edgeadd: () => this.writeNewEdge(change.edge),
             edgeremove: () => this.clearEdge(change.edge),
             edgelabel: () => this.writeEdgeLabel(change.edge),
@@ -288,6 +310,10 @@ class AuthorEditor {
         this.set('nodetarget', row, this.canvas.axis.formatInput(place.x));
         // Without snapping the field holds a rounded value.
         place.x = parseValue(this.canvas.axis.type, this.value('nodetarget', row)) ?? place.x;
+        if (place.x2 !== undefined) {
+            this.set('nodetargetend', row, this.canvas.axis.formatInput(place.x2));
+            place.x2 = parseValue(this.canvas.axis.type, this.value('nodetargetend', row)) ?? place.x2;
+        }
         if (place.l) {
             this.set('nodelane', row, place.l);
         }
@@ -321,7 +347,7 @@ class AuthorEditor {
                 this.writeUnplace({number, removed: []});
             }
             if (tolerances.get(number) !== before.tolerances.get(number)) {
-                this.set('nodetolerance', number - 1, formatNumber(tolerances.get(number) || 0, 6));
+                this.set('nodetolerance', number - 1, this.canvas.axis.formatDistance(tolerances.get(number) || 0));
             }
         });
         edges.forEach((edge) => {

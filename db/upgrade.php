@@ -47,5 +47,19 @@ function xmldb_qtype_timeline_upgrade($oldversion) {
         }
         upgrade_plugin_savepoint(true, 2026122101, 'qtype', 'timeline');
     }
+    if ($oldversion < 2026122200) {
+        // Existing cards mark single points: no end.
+        $table = new xmldb_table('qtype_timeline_nodes');
+        $fields = [
+            new xmldb_field('targetend', XMLDB_TYPE_NUMBER, '20, 6', null, null, null, null, 'tolerance'),
+            new xmldb_field('endtolerance', XMLDB_TYPE_NUMBER, '20, 6', null, XMLDB_NOTNULL, null, '0', 'targetend'),
+        ];
+        foreach ($fields as $field) {
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026122200, 'qtype', 'timeline');
+    }
     return true;
 }

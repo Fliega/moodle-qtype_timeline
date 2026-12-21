@@ -292,12 +292,13 @@ class AxisLayout extends Layout {
     collect() {
         const {canvas} = this;
         const items = [];
-        const add = (element, value, lane, number, ghost) => items.push({element, value, number, ghost,
+        const add = (element, value, lane, number, ghost, end) => items.push({element, value, number, ghost, end,
             lane: canvas.laneOf(lane), width: element.offsetWidth, height: element.offsetHeight});
-        canvas.places.forEach((place, number) => add(canvas.cards.get(number).element, place.x, place.l, number, false));
+        canvas.places.forEach((place, number) => add(canvas.cards.get(number).element, place.x, place.l, number, false,
+            place.x2));
         canvas.ghosts.forEach((ghost, number) => {
             const info = canvas.review.cards[number];
-            add(ghost, info.target, info.targetlane, number, true);
+            add(ghost, info.target, info.targetlane, number, true, info.targetend);
         });
         return items;
     }
@@ -322,10 +323,41 @@ class AxisLayout extends Layout {
             canvas.boxes.set(item.number, {left, top, width, height, pin: item.pin, band: item.band});
             this.drawTolerance(item);
         }
+        if (item.end !== undefined && item.end !== null) {
+            canvas.back.append(svg('rect', {...this.period(item.band, item.value, item.end), rx: 4,
+                'class': `${PREFIX}period ${PREFIX}is-${state}`}));
+        }
         canvas.back.append(
             svg('line', {x1: pin.x, y1: pin.y, x2: joint.x, y2: joint.y, 'class': `${PREFIX}leader ${PREFIX}is-${state}`}),
             svg('circle', {cx: pin.x, cy: pin.y, r: 5, 'class': `${PREFIX}pin ${PREFIX}is-${state}`})
         );
+    }
+
+    /**
+     * Point on the line of the pins of a lane for an axis value.
+     *
+     * @param {object} band Lane band.
+     * @param {number} value Axis value.
+     * @returns {object} Point with x and y.
+     */
+    point(band, value) {
+        const pixel = this.toPixel(value);
+        return this.vertical ? {x: band.base, y: pixel} : {x: pixel, y: band.base};
+    }
+
+    /**
+     * Bar of a period along the line of the pins.
+     *
+     * @param {object} band Lane band.
+     * @param {number} from Start value.
+     * @param {number} to End value.
+     * @returns {object} Rectangle.
+     */
+    period(band, from, to) {
+        const start = this.point(band, from);
+        const end = this.point(band, to);
+        return this.vertical ? {x: start.x - 4, y: start.y, width: 8, height: Math.max(0, end.y - start.y)}
+            : {x: start.x, y: start.y - 4, width: Math.max(0, end.x - start.x), height: 8};
     }
 
     /**

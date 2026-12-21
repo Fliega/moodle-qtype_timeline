@@ -318,6 +318,50 @@
     stroke: none;
 }
 
+/* Bar from the start to the end of a period, on the line of the pins. */
+.qtype_timeline-period {
+    fill: var(--qtype_timeline-accent);
+    opacity: 0.55;
+}
+
+.qtype_timeline-period.qtype_timeline-is-correct {
+    fill: var(--qtype_timeline-correct);
+}
+
+.qtype_timeline-period.qtype_timeline-is-partial {
+    fill: var(--qtype_timeline-partial);
+}
+
+.qtype_timeline-period.qtype_timeline-is-incorrect {
+    fill: var(--qtype_timeline-incorrect);
+}
+
+.qtype_timeline-period.qtype_timeline-is-ghost {
+    fill: none;
+    opacity: 1;
+    stroke: var(--qtype_timeline-correct);
+    stroke-dasharray: 4 3;
+    stroke-width: 2;
+}
+
+.qtype_timeline-endhandle {
+    cursor: ew-resize;
+    fill: var(--qtype_timeline-accent);
+    pointer-events: all;
+    stroke: var(--qtype_timeline-surface);
+    stroke-width: 2;
+    touch-action: none;
+}
+
+.qtype_timeline-vertical .qtype_timeline-endhandle {
+    cursor: ns-resize;
+}
+
+.qtype_timeline-endhandle.qtype_timeline-active circle:last-child {
+    stroke: var(--bs-body-color);
+    stroke-width: 3;
+}
+
 /* Hides the cards that scroll below the vertical axis and the names of its lanes. */
 .qtype_timeline-cover {
     fill: var(--qtype_timeline-surface);

@@ -52,8 +52,8 @@ class backup_qtype_timeline_plugin extends backup_qtype_plugin {
         $lane = new backup_nested_element('lane', ['id'], ['label', 'colorhex', 'sortorder']);
         $nodes = new backup_nested_element('nodes');
         $node = new backup_nested_element('node', ['id'], [
-            'sortorder', 'title', 'content', 'contentformat', 'isdistractor', 'targetpos', 'tolerance', 'laneid',
-            'layoutx', 'layouty', 'weight', 'feedback', 'feedbackformat',
+            'sortorder', 'title', 'content', 'contentformat', 'isdistractor', 'targetpos', 'tolerance', 'targetend', 'endtolerance',
+            'laneid', 'layoutx', 'layouty', 'weight', 'feedback', 'feedbackformat',
         ]);
         $edges = new backup_nested_element('edges');
         $edge = new backup_nested_element('edge', ['id'], [

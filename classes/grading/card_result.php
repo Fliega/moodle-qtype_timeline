@@ -50,6 +50,7 @@ final class card_result {
      * @param float $score Credit from 0 to 1 (before weighting).
      * @param float|null $delta Student value minus target, null when not placed.
      * @param bool|null $lanecorrect Whether the lane is right, null when lanes are not graded.
+     * @param float|null $enddelta Student end minus target end of a duration card, null for other cards.
      */
     public function __construct(
         /** @var int Card number. */
@@ -62,6 +63,8 @@ final class card_result {
         public readonly ?float $delta = null,
         /** @var bool|null Whether the lane is right, null when lanes are not graded. */
         public readonly ?bool $lanecorrect = null,
+        /** @var float|null Student end minus target end of a duration card, null for other cards. */
+        public readonly ?float $enddelta = null,
     ) {
     }
 

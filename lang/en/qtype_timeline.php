@@ -44,11 +44,13 @@ $string['axistype'] = 'Axis scale';
 $string['axistype_help'] = 'What the axis measures.
 
 * **Date** measures years. Positions can be years, months or days, and tolerances are in years (0.5 is about six months).
+* **Date and time** measures exact minutes, for times of day, shifts or schedules. Positions are written as 2026-03-01 08:30, or as 08:30 when the axis covers a single day. Intervals and tolerances take a unit: 15 min, 2 h, 1 d or 1 w. There are no time zones.
 * **Numeric** is any number, such as temperature, pH or dosage, with an optional unit.
 * **Relative steps** are whole numbers, such as Day 1 to Day 30 or Step 1 to Step 8.
 
 Changing the scale later keeps the numbers that are stored, so check the card targets afterwards.';
 $string['axistypedate'] = 'Date';
+$string['axistypedatetime'] = 'Date and time';
 $string['axistypenumeric'] = 'Numeric or scientific';
 $string['axistypesteps'] = 'Relative steps';
 $string['axisunit'] = 'Unit or step name';
@@ -63,6 +65,8 @@ $string['cannotplace'] = '{$a} is a distractor and cannot be placed in the answe
 $string['canvasheader'] = 'Visual editor';
 $string['canvaslabel'] = 'Timeline canvas';
 $string['cardcontent'] = 'Card content';
+$string['cardendtolerance'] = 'End tolerance (±)';
+$string['cardendtolerance_help'] = 'How far from the target end the end of the period may be placed and still earn full credit, in the same units as the tolerance.';
 $string['cardfeedback'] = 'Feedback for this card';
 $string['cardlane'] = 'Lane';
 $string['cardn'] = 'Card {$a}';
@@ -77,10 +81,12 @@ $string['cardreturned'] = '{$a} returned to the cards to place.';
 $string['cardsheader'] = 'Event cards';
 $string['cardtarget'] = 'Target position';
 $string['cardtarget_help'] = 'Where the card belongs on the axis, in the axis scale (for example 1789, 1789-07-14, 37.5 or 12). You can also drag the card on the visual editor.';
+$string['cardtargetend'] = 'Target end';
+$string['cardtargetend_help'] = 'Turns the card into a period with a start and an end, such as a shift, a reign or an incubation period. The target position is then the start. Students place both ends. Leave empty for a card that marks a single point.';
 $string['cardtitle'] = 'Title';
 $string['cardtitle_help'] = 'The short text shown on the card. Leave the title empty to skip the row. Add images, audio or maths in the content field below.';
 $string['cardtolerance'] = 'Tolerance (±)';
-$string['cardtolerance_help'] = 'How far from the target a card may be placed and still earn full credit, in axis units (years for date axes). 0 means the exact value. Outside the tolerance, the falloff margin decides how quickly credit drops.';
+$string['cardtolerance_help'] = 'How far from the target a card may be placed and still earn full credit, in axis units (years for date axes, a duration such as 15 min for date and time axes). 0 means the exact value. Outside the tolerance, the falloff margin decides how quickly credit drops.';
 $string['cardunplaced'] = '{$a}, not placed. Press Enter to place it on the canvas.';
 $string['cardweight'] = 'Weight';
 $string['cardweight_help'] = 'How much this card counts compared with the others. A card with weight 2 counts twice as much as a card with weight 1.';
@@ -129,6 +135,8 @@ $string['edgestatuswronglabel'] = 'Right direction, wrong label';
 $string['edgesummary'] = '{$a->found} of {$a->expected} expected arrows found.';
 $string['edgeto'] = 'To';
 $string['edgeweight'] = 'Weight';
+$string['endmodeoff'] = 'The arrow keys now move all of {$a}.';
+$string['endmodeon'] = 'The arrow keys now move the end of {$a}.';
 $string['erroraxisrange'] = 'The axis end must be greater than the axis start.';
 $string['errorcardlane'] = 'Choose a lane that has a label.';
 $string['errorcardtitle'] = 'Give this card a title, or clear the other fields of the row.';
@@ -141,6 +149,8 @@ $string['erroredgeduplicate'] = 'This arrow is already listed.';
 $string['erroredgelabel'] = 'Choose one of the relationship labels.';
 $string['erroredgenolabels'] = 'Add the label to the relationship labels first, or leave it empty.';
 $string['erroredgeself'] = 'An arrow must connect two different cards.';
+$string['errorendbeforestart'] = 'The end must come after the target position.';
+$string['errorendtolerancewithoutend'] = 'An end tolerance needs a target end.';
 $string['errorinvalidvalue'] = 'Enter a valid value, for example {$a}.';
 $string['errorlanelabel'] = 'Give this lane a label, or clear its colour.';
 $string['errorminortick'] = 'The minor tick interval must be smaller than the major tick interval.';
@@ -156,15 +166,23 @@ $string['errortoomanyticks'] = 'This interval gives more than {$a} ticks. Choose
 $string['errorunreachable'] = 'Cards snap to the ticks and cannot land here. Use {$a->nearest}, set a tolerance of at least {$a->tolerance}, or choose a finer minor tick interval.';
 $string['errorwholenumber'] = 'Enter a whole number.';
 $string['falloff'] = 'Falloff margin';
-$string['falloff_help'] = 'Partial credit for near misses. Outside the tolerance, credit drops in a straight line from 100% to 0% over this distance (in axis units). For example, with a tolerance of 5 years and a falloff of 10 years, a card 10 years off earns 50%. 0 means no partial credit outside the tolerance.';
+$string['falloff_help'] = 'Partial credit for near misses. Outside the tolerance, credit drops in a straight line from 100% to 0% over this distance (in axis units, or a duration such as 30 min on a date and time axis). For example, with a tolerance of 5 years and a falloff of 10 years, a card 10 years off earns 50%. 0 means no partial credit outside the tolerance.';
 $string['gradingheader'] = 'Grading';
 $string['history'] = 'Undo and redo';
 $string['importunreachable'] = 'Question "{$a->question}": because of snapping, these cards cannot reach their target: {$a->cards}. They are graded against the nearest tick. Edit the question to change the target, the tolerance or the ticks.';
 $string['incompatibledata'] = 'This question was created with an earlier, incompatible version of the timeline question type and cannot be shown. A teacher can edit and save it again to repair it.';
+$string['intervalscoring'] = 'Scoring of periods';
+$string['intervalscoring_help'] = 'How cards with an end are scored.
+
+* **Start and end separately**: each end is scored like a single card, with its own tolerance and the falloff margin, and the card earns the mean of both.
+* **Overlap with the right period**: the card earns the share of the two periods that overlaps (the common part divided by the span of both). Full credit when both ends are within their tolerance. The falloff margin is not used.';
+$string['intervalscoringends'] = 'Start and end separately';
+$string['intervalscoringoverlap'] = 'Overlap with the right period';
 $string['isdistractor'] = 'Distractor';
 $string['isdistractor_help'] = 'A plausible card that does not belong in the answer. Students should leave it in the card bank; each distractor they place costs the penalty set under Grading.';
 $string['keyboardhelp'] = 'Keyboard and touch help';
 $string['keyhelpconnect'] = 'C on a placed card starts an arrow; move to another card and press Enter to finish it, or Escape to cancel. You can also select the ● port of a card and then the card it leads to.';
+$string['keyhelpend'] = 'A card with an end stands for a period. Drag the round handle at its end, or press E to let the arrow keys move the end, and E again to move the whole card.';
 $string['keyhelplanes'] = 'The other two arrow keys move a card to another lane. On a free canvas, all four arrow keys move it.';
 $string['keyhelpmove'] = 'The arrow keys along the axis move a placed card: Left and Right, or Up and Down when the axis is vertical. Hold Shift to move it in small steps.';
 $string['keyhelpplace'] = 'Tab to a card and press Enter to place it in the middle of the visible area, or drag it with the mouse. You can also click or tap a card and then its place on the canvas. On a touch screen, tap a card first to drag it.';
@@ -198,6 +216,8 @@ $string['nolane'] = 'No lane';
 $string['noresponse'] = 'No cards placed yet.';
 $string['noscript'] = 'This question needs JavaScript to place the cards.';
 $string['offby'] = 'Off by {$a}';
+$string['offbyperiod'] = 'Start {$a->start}, end {$a->end}';
+$string['ontarget'] = 'on target';
 $string['ordercredit'] = 'Credit for correct order';
 $string['orderfallback'] = 'Credit for correct relative order';
 $string['orderfallback_help'] = 'If a card misses its position but sits on the correct side of its neighbouring cards (by target), it still earns this minimum credit.';
@@ -210,6 +230,7 @@ $string['orientation_help'] = 'How the axis is drawn. This does not affect gradi
 $string['orientationauto'] = 'Automatic';
 $string['orientationhorizontal'] = 'Horizontal';
 $string['orientationvertical'] = 'Vertical';
+$string['period'] = '{$a->start} to {$a->end}';
 $string['pleaseplacecards'] = 'Please place at least one card on the canvas.';
 $string['pluginname'] = 'Timeline';
 $string['pluginname_help'] = 'Students drag event cards onto a proportional axis, sort them into swimlanes, or connect them with cause-and-effect arrows. Grading rewards placements within a tolerance, gives partial credit for near misses and wrong lanes, and scores arrows by precision and recall.';
@@ -259,7 +280,7 @@ $string['statusplaced'] = 'Placed';
 $string['statusunplaced'] = 'Not placed';
 $string['statuswronglane'] = 'wrong lane';
 $string['tickinterval'] = 'Major tick interval';
-$string['tickinterval_help'] = 'Distance between labelled ticks, in axis units (years for date axes). Arrow keys move cards by this distance.';
+$string['tickinterval_help'] = 'Distance between labelled ticks, in axis units (years for date axes, a duration such as 1 h or 1 d for date and time axes). Arrow keys move cards by this distance.';
 $string['timelinemode'] = 'Mode';
 $string['timelinemode_help'] = 'How students work with the cards.
 
@@ -274,7 +295,11 @@ $string['transitive_help'] = 'If the expected chain is A → B → C and a stude
 $string['transitivecredit'] = 'Credit for an indirect link';
 $string['undo'] = 'Undo';
 $string['undone'] = 'Undone. {$a}';
+$string['unitday'] = '{$a} d';
+$string['unithour'] = '{$a} h';
+$string['unitminute'] = '{$a} min';
 $string['valuehintdate'] = '1789 or 1789-07-14';
+$string['valuehintdatetime'] = '08:30 or 2026-03-01 08:30';
 $string['valuehintnumeric'] = '37.5';
 $string['valuehintsteps'] = '12';
 $string['withtolerance'] = '(± {$a})';

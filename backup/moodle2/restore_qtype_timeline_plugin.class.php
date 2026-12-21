@@ -158,8 +158,12 @@ class restore_qtype_timeline_plugin extends restore_qtype_plugin {
                 $data[$group][$element] ?? []
             );
         }
-        // Backups made before 1.1.0 have no orientation.
+        // Backups made before 1.1.0 have no orientation, those made before 1.2.0 no card ends.
         $questiondata->options->orientation = orientation::clean($questiondata->options->orientation ?? null);
+        foreach ($questiondata->options->nodes as $node) {
+            $node->targetend = $node->targetend ?? null;
+            $node->endtolerance = $node->endtolerance ?? '0.000000';
+        }
         numbering::apply($questiondata->options);
         return $questiondata;
     }

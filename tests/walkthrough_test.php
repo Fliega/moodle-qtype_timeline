@@ -57,7 +57,7 @@ final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
     public function test_deferred_feedback_every_mode(): void {
         $this->resetAfterTest();
         $this->setAdminUser();
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $question = \qtype_timeline_test_helper::make($which);
             $this->start_attempt_at_question($question, 'deferredfeedback', 10);
             $this->check_current_state(question_state::$todo);

@@ -1,0 +1,133 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace qtype_timeline;
+
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+defined('MOODLE_INTERNAL') || die();
+
+global $CFG;
+require_once($CFG->dirroot . '/question/engine/tests/helpers.php');
+require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
+require_once($CFG->dirroot . '/question/type/edit_question_form.php');
+require_once($CFG->dirroot . '/question/type/timeline/edit_timeline_form.php');
+
+#[CoversClass(\qtype_timeline_edit_form::class)]
+/**
+ * Tests for the validation rules of the editing form.
+ *
+ * @package    qtype_timeline
+ * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @author     Fliega
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \qtype_timeline_edit_form
+ */
+final class edit_form_test extends \advanced_testcase {
+    /**
+     * Validates a sample after some fields were changed.
+     *
+     * @param string $which Sample name.
+     * @param array $changes Field => value, or "field.row" => value.
+     * @return array Errors by element name.
+     */
+    private function validate(string $which, array $changes): array {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $category = $this->getDataGenerator()->get_plugin_generator('core_question')->create_question_category();
+        $form = \qtype_timeline_test_helper::get_question_editing_form(
+            $category,
+            \qtype_timeline_test_helper::question_data($which)
+        );
+        $data = (array)\qtype_timeline_test_helper::form_data($which);
+        $data['category'] = $category->id . ',' . $category->contextid;
+        foreach ($changes as $field => $value) {
+            [$name, $row] = explode('.', $field) + [1 => null];
+            if ($row === null) {
+                $data[$name] = $value;
+            } else {
+                $data[$name][$row] = $value;
+            }
+        }
+        return $form->validation($data, []);
+    }
+
+    /**
+     * The samples are valid as they are.
+     */
+    public function test_samples_are_valid(): void {
+        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+            $this->assertSame([], $this->validate($which, []), $which);
+        }
+    }
+
+    /**
+     * Every rule reports its error on the right element.
+     *
+     * @dataProvider invalid_provider
+     * @param string $which Sample name.
+     * @param array $changes Changed fields.
+     * @param string $element Element with the error.
+     * @param string $error String key of the error.
+     */
+    #[DataProvider('invalid_provider')]
+    public function test_invalid_input(string $which, array $changes, string $element, string $error): void {
+        $errors = $this->validate($which, $changes);
+        $this->assertArrayHasKey($element, $errors);
+        $pattern = preg_quote(get_string($error, 'qtype_timeline', '@@'), '/');
+        $this->assertMatchesRegularExpression('/^' . str_replace('@@', '.*', $pattern) . '$/', $errors[$element]);
+    }
+
+    /**
+     * Invalid input.
+     *
+     * @return array
+     */
+    public static function invalid_provider(): array {
+        return [
+            'axis start missing' => ['scale', ['axismin' => ''], 'axismin', 'errorinvalidvalue'],
+            'axis end not a date' => ['scale', ['axismax' => '1900-13'], 'axismax', 'errorinvalidvalue'],
+            'axis reversed' => ['scale', ['axismax' => '1600'], 'axismax', 'erroraxisrange'],
+            'tick zero' => ['scale', ['tickinterval' => '0'], 'tickinterval', 'errorpositive'],
+            'too many ticks' => ['scale', ['tickinterval' => '0.1'], 'tickinterval', 'errortoomanyticks'],
+            'step ticks not whole' => ['hybrid', ['tickinterval' => '2.5'], 'tickinterval', 'errorwholenumber'],
+            'minor tick too large' => ['scale', ['minortickinterval' => '20'], 'minortickinterval', 'errorminortick'],
+            'falloff negative' => ['scale', ['falloff' => '-1'], 'falloff', 'errornotnegative'],
+            'target outside' => ['scale', ['nodetarget.0' => '1950'], 'nodetarget[0]', 'errortargetrange'],
+            'target missing' => ['scale', ['nodetarget.1' => ''], 'nodetarget[1]', 'errorinvalidvalue'],
+            'tolerance text' => ['scale', ['nodetolerance.0' => 'x'], 'nodetolerance[0]', 'errornotnegative'],
+            'weight negative' => ['scale', ['nodeweight.0' => '-2'], 'nodeweight[0]', 'errornotnegative'],
+            'title missing' => ['scale', ['nodetitle.2' => ''], 'nodetitle[2]', 'errorcardtitle'],
+            'one card left' => ['causal', ['nodetitle' => ['Only one']], 'nodetitle[0]', 'errornotenoughcards'],
+            'lane without label' => ['swimlane', ['lanelabel.1' => ''], 'lanegroup[1]', 'errorlanelabel'],
+            'lane twice' => ['swimlane', ['lanelabel.2' => 'politics'], 'lanegroup[2]', 'errorduplicatelane'],
+            'lane colour' => ['swimlane', ['lanecolor.0' => 'red'], 'lanegroup[0]', 'errorcolor'],
+            'one lane' => ['swimlane', ['lanelabel' => ['Politics']], 'lanegroup[0]', 'errornotenoughlanes'],
+            'card without lane' => ['swimlane', ['nodelane.0' => 0], 'nodelane[0]', 'errorcardlane'],
+            'arrow half filled' => ['causal', ['edgeto.0' => 0], 'edgegroup[0]', 'erroredgecards'],
+            'arrow to itself' => ['causal', ['edgeto.0' => 1], 'edgegroup[0]', 'erroredgeself'],
+            'arrow to distractor' => ['causal', ['edgeto.0' => 5], 'edgegroup[0]', 'erroredgedistractor'],
+            'arrow twice' => ['causal', ['edgefrom.1' => 1, 'edgeto.1' => 2], 'edgegroup[1]', 'erroredgeduplicate'],
+            'arrow label unknown' => ['causal', ['edgelabel.0' => 'Eats'], 'edgegroup[0]', 'erroredgelabel'],
+            'arrow label not defined' => ['causal', ['relationtypes' => ''], 'edgegroup[0]', 'erroredgenolabels'],
+            'arrow loop' => ['causal', ['edgefrom.2' => 3, 'edgeto.2' => 1], 'edgegroup[2]', 'erroredgecycle'],
+            'no arrows' => ['causal', ['edgefrom' => [], 'edgeto' => [], 'edgelabel' => []], 'edgegroup[0]', 'errornoedges'],
+            'weight share' => ['hybrid', ['axisweightpercent' => '120'], 'axisweightpercent', 'errorpercent'],
+        ];
+    }
+}

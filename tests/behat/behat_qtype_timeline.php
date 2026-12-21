@@ -1,0 +1,104 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+// NOTE: no MOODLE_INTERNAL test here, this file may be required by behat before including /config.php.
+
+require_once(__DIR__ . '/../../../../../lib/behat/behat_base.php');
+
+use Behat\Mink\Exception\ExpectationException;
+
+/**
+ * Behat steps for the timeline question type.
+ *
+ * @package    qtype_timeline
+ * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @author     Fliega
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class behat_qtype_timeline extends behat_base {
+    /**
+     * XPath of a card on the canvas or in the bank.
+     *
+     * @param string $title Card title.
+     * @return string
+     */
+    private function card_xpath(string $title): string {
+        return "//*[@data-card][.//*[contains(@class, 'qtype_timeline-cardtitle')]"
+            . "[normalize-space(.) = " . behat_context_helper::escape($title) . "]]";
+    }
+
+    /**
+     * Presses keys on a card. Keys are separated by commas, "right*3" repeats a key, "shift+left" adds Shift.
+     *
+     * @When /^I press "(?P<keys>[^"]*)" on the timeline card "(?P<title>[^"]*)"$/
+     * @param string $keys Keys: enter, left, right, up, down, delete, escape or a character.
+     * @param string $title Card title.
+     */
+    public function i_press_on_the_timeline_card(string $keys, string $title): void {
+        $named = [
+            'enter' => behat_keys::ENTER, 'left' => behat_keys::ARROW_LEFT, 'right' => behat_keys::ARROW_RIGHT,
+            'up' => behat_keys::ARROW_UP, 'down' => behat_keys::ARROW_DOWN, 'delete' => behat_keys::DELETE,
+            'escape' => behat_keys::ESCAPE,
+        ];
+        $this->execute_js_on_node(
+            $this->find('xpath', $this->card_xpath($title)),
+            '{{ELEMENT}}.scrollIntoView({block: "center"}); {{ELEMENT}}.focus();'
+        );
+        foreach (explode(',', $keys) as $part) {
+            [$key, $count] = explode('*', trim($part)) + [1 => 1];
+            $shift = str_starts_with($key, 'shift+');
+            $key = $shift ? substr($key, 6) : $key;
+            $key = $named[$key] ?? $key;
+            for ($i = 0; $i < (int)$count; $i++) {
+                // Modifier keys are released at the end of each call.
+                self::type_keys($this->getSession(), $shift ? [behat_keys::SHIFT, $key] : [$key]);
+            }
+        }
+    }
+
+    /**
+     * Checks the accessible description of a card.
+     *
+     * @Then /^the timeline card "(?P<title>[^"]*)" should be described as "(?P<text>[^"]*)"$/
+     * @param string $title Card title.
+     * @param string $text Text the description has to contain.
+     */
+    public function the_timeline_card_should_be_described_as(string $title, string $text): void {
+        $this->spin(function () use ($title, $text) {
+            $label = (string)$this->find('xpath', $this->card_xpath($title))->getAttribute('aria-label');
+            if (!str_contains($label, $text)) {
+                throw new ExpectationException("The card is described as '{$label}'.", $this->getSession());
+            }
+            return true;
+        });
+    }
+
+    /**
+     * Drags a card with the mouse to the middle of the canvas or back to the bank.
+     *
+     * @When /^I drag the timeline card "(?P<title>[^"]*)" to the (?P<area>canvas|bank)$/
+     * @param string $title Card title.
+     * @param string $area Target area.
+     */
+    public function i_drag_the_timeline_card_to(string $title, string $area): void {
+        $this->execute('behat_general::i_drag_and_i_drop_it_in', [
+            $this->card_xpath($title),
+            'xpath_element',
+            '[data-region="' . ($area === 'canvas' ? 'viewport' : 'bank') . '"]',
+            'css_element',
+        ]);
+    }
+}

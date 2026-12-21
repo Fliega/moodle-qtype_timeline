@@ -34,6 +34,7 @@ use qtype_timeline\local\card;
 use qtype_timeline\local\grading_config;
 use qtype_timeline\local\link;
 use qtype_timeline\local\mode;
+use qtype_timeline\local\orientation;
 use qtype_timeline\local\response;
 
 defined('MOODLE_INTERNAL') || die();
@@ -55,6 +56,9 @@ class qtype_timeline_question extends question_graded_automatically {
 
     /** @var axis Axis of the question. */
     public axis $axis;
+
+    /** @var string Direction of the axis, see {@see orientation}. */
+    public string $orientation = orientation::HORIZONTAL;
 
     /** @var grading_config Grading rules. */
     public grading_config $gradingconfig;
@@ -187,7 +191,7 @@ class qtype_timeline_question extends question_graded_automatically {
                     continue;
                 }
                 $placements[$card->number] = [
-                    'x' => $card->target,
+                    'x' => $this->axis->answer_value($card->target, $card->tolerance),
                     'lane' => $uselanes ? ($card->lane ?? 1) : null,
                 ];
             } else {

@@ -89,7 +89,9 @@ final class edit_form_test extends \advanced_testcase {
     public function test_invalid_input(string $which, array $changes, string $element, string $error): void {
         $errors = $this->validate($which, $changes);
         $this->assertArrayHasKey($element, $errors);
-        $pattern = preg_quote(get_string($error, 'qtype_timeline', '@@'), '/');
+        // Placeholders such as {$a} and {$a->nearest} match any text.
+        $text = preg_replace('/\{\$a(->\w+)?\}/', '@@', get_string($error, 'qtype_timeline'));
+        $pattern = preg_quote($text, '/');
         $this->assertMatchesRegularExpression('/^' . str_replace('@@', '.*', $pattern) . '$/', $errors[$element]);
     }
 
@@ -108,6 +110,8 @@ final class edit_form_test extends \advanced_testcase {
             'step ticks not whole' => ['hybrid', ['tickinterval' => '2.5'], 'tickinterval', 'errorwholenumber'],
             'minor tick too large' => ['scale', ['minortickinterval' => '20'], 'minortickinterval', 'errorminortick'],
             'falloff negative' => ['scale', ['falloff' => '-1'], 'falloff', 'errornotnegative'],
+            'target unreachable' => ['scale', ['minortickinterval' => '10', 'nodetarget.0' => '1776', 'nodetolerance.0' => '2'],
+                'nodetarget[0]', 'errorunreachable'],
             'target outside' => ['scale', ['nodetarget.0' => '1950'], 'nodetarget[0]', 'errortargetrange'],
             'target missing' => ['scale', ['nodetarget.1' => ''], 'nodetarget[1]', 'errorinvalidvalue'],
             'tolerance text' => ['scale', ['nodetolerance.0' => 'x'], 'nodetolerance[0]', 'errornotnegative'],

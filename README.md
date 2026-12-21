@@ -29,6 +29,9 @@ Everything runs inside the Moodle page, with no external scripts or services, so
 - **Rich cards.** Images, audio and formulas in card content.
 - **Readable when crowded.** Cards that are close together stack above their pins. Zoom, pan and an overview strip help with dense timelines.
 - **Clear review.** Students see which cards are right, how far off the others are and which arrows are missing, on the canvas and as text.
+- **Phones and tablets.** On a narrow screen the axis stands upright and the cards wait in a sheet at the bottom. Tap a card, then tap where it belongs; the page still scrolls normally.
+- **Upright axis.** Long timelines can run from top to bottom, always or only on narrow screens.
+- **Undo and redo.** For students and authors, with buttons or Ctrl+Z and Ctrl+Shift+Z.
 - **Keyboard and screen readers.** Every action works without a mouse, and changes are announced.
 - **Light and dark mode.** Colours come from the theme.
 - **Complete Moodle support.** Backup and restore, Moodle XML, question statistics, hints and multiple tries.
@@ -93,6 +96,8 @@ For a card at distance *d* from its target, with tolerance *t* and falloff margi
 - *d* ≤ *t*: 100%.
 - *t* < *d* < *t* + *f*: falls in a straight line from 100% to 0%.
 - beyond that: 0%, or the credit for correct order if that rule is on.
+
+When cards snap to the ticks, the form refuses a target that no card can reach within its tolerance and names the nearest tick instead. Questions imported or saved before version 1.1.0 with such a target are graded from the nearest tick, so the right answer always earns full marks.
 
 The position score is the weighted mean of all cards. The arrow score is the F1 value of the arrows drawn against the arrows expected. Hybrid questions combine both with the weight you set, and each placed distractor is deducted at the end.
 

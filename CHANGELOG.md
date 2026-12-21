@@ -2,6 +2,22 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 1.1.0
+
+### Fixed
+- With snapping on, a target between two ticks with a small tolerance could not be reached, so even the right answer
+  lost marks. The form now refuses such a card and names the nearest tick, Moodle XML import warns about it, and
+  grading measures from the nearest tick when the target itself cannot be reached. Regrading repairs older attempts.
+- Values with decimals, such as a minor tick of 0.25, keep their decimals on the canvas and in the form.
+- New questions start with a minor tick of one year, so every year can be used as a target.
+
+### Added
+- Orientation setting: horizontal, vertical, or automatic, which turns the axis upright on narrow screens.
+- Touch layout for phones: the card bank becomes a sheet at the bottom, controls are at least 44 pixels, and a card is
+  placed by tapping it and then the canvas.
+- Undo and redo for students and authors, with buttons, Ctrl+Z and Ctrl+Shift+Z, announced to screen readers.
+- Arrow keys follow the direction of the axis.
+
 ## 1.0.0
 
 ### Added

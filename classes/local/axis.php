@@ -44,6 +44,9 @@ final class axis {
     /** @var int Upper limit of major ticks so a careless interval cannot freeze the browser. */
     public const MAX_TICKS = 400;
 
+    /** @var float Absorbs float noise when positions are compared. */
+    public const EPSILON = 1e-9;
+
     /** @var string[] Valid axis types. */
     public const TYPES = [self::TYPE_DATE, self::TYPE_NUMERIC, self::TYPE_STEPS, self::TYPE_NONE];
 
@@ -249,13 +252,72 @@ final class axis {
     }
 
     /**
+     * The position nearest to a value on which a card can land.
+     *
+     * The end of the axis counts too: a position rounded past the last tick is clamped to it.
+     *
+     * @param float $value Axis value.
+     * @return float
+     */
+    public function nearest_reachable(float $value): float {
+        $snapped = $this->normalise($value);
+        $end = $this->normalise($this->max);
+        return abs($end - $value) < abs($snapped - $value) ? $end : $snapped;
+    }
+
+    /**
+     * The value distances are measured from when a card is graded.
+     *
+     * This is the target. If snapping keeps every card out of the tolerance window, it is the nearest reachable position.
+     *
+     * @param float $target Target.
+     * @param float $tolerance Tolerance.
+     * @return float
+     */
+    public function grading_target(float $target, float $tolerance): float {
+        $nearest = $this->nearest_reachable($target);
+        return abs($nearest - $target) <= $tolerance + self::EPSILON ? $target : $nearest;
+    }
+
+    /**
+     * The value that stands for the target in a right answer. It earns full credit after snapping.
+     *
+     * @param float $target Target.
+     * @param float $tolerance Tolerance.
+     * @return float
+     */
+    public function answer_value(float $target, float $tolerance): float {
+        return abs($this->normalise($target) - $target) <= $tolerance + self::EPSILON
+            ? $target : $this->nearest_reachable($target);
+    }
+
+    /**
+     * Whether an author can expect a card to reach its target.
+     *
+     * Rounded intervals such as 0.083333 years for a month miss their targets by a hair, which is not worth an error.
+     *
+     * @param float $target Target.
+     * @param float $tolerance Tolerance.
+     * @return bool
+     */
+    public function is_reachable(float $target, float $tolerance): bool {
+        $slack = max(self::EPSILON, 0.02 * $this->snap_step());
+        return !$this->has_axis() || abs($this->nearest_reachable($target) - $target) <= $tolerance + $slack;
+    }
+
+    /**
      * Number of decimals worth showing for values on this axis.
      *
      * @return int
      */
     public function decimals(): int {
         $step = $this->snap_step();
-        if ($step <= 0 || $step >= 1) {
+        for ($decimals = 0; $decimals <= 3; $decimals++) {
+            if (abs(round($step, $decimals) - $step) < 1e-9 && abs(round($this->min, $decimals) - $this->min) < 1e-9) {
+                return $decimals;
+            }
+        }
+        if ($step >= 1) {
             return 0;
         }
         return (int)min(6, ceil(-log10($step) - 1e-9));
@@ -283,17 +345,25 @@ final class axis {
     /**
      * Formats a value as it should appear in an author input (no unit, ISO dates).
      *
+     * The text always reads back as the same value, so editing a question never moves a target.
+     *
      * @param float $value Axis value.
      * @return string
      */
     public function format_input(float $value): string {
-        if ($this->type === self::TYPE_DATE) {
-            return self::format_date($value, $this->snap_step() < 1, false);
-        }
         if ($this->type === self::TYPE_STEPS) {
             return (string)(int)round($value);
         }
-        return self::format_number($value, max($this->decimals(), 0));
+        $texts = $this->type === self::TYPE_DATE
+            ? [self::format_date($value, $this->snap_step() < 1, false), self::format_date($value, true, false)]
+            : [self::format_number($value, $this->decimals())];
+        foreach ($texts as $text) {
+            $parsed = self::parse_value($this->type, $text);
+            if ($parsed !== null && abs($parsed - $value) <= 1e-6) {
+                return $text;
+            }
+        }
+        return self::format_number($value, 6);
     }
 
     /**

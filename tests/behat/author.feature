@@ -33,13 +33,13 @@ Feature: Create timeline questions
     And I am on the "Revolutions" "core_question > edit" page
     And the timeline card "Declaration of Independence" should be described as "at 1776"
     And I press "right,+*2" on the timeline card "Declaration of Independence"
-    And the field "id_nodetarget_0" matches value "1795"
-    And the field "id_nodetolerance_0" matches value "10"
+    And the field "id_nodetarget_0" matches value "1796"
+    And the field "id_nodetolerance_0" matches value "2"
     And I set the field "id_nodetarget_1" to "1850"
     And the timeline card "Storming of the Bastille" should be described as "at 1850"
     And I press "id_submitbutton"
     And I choose "Edit question" action for "Revolutions" in the question bank
-    And the field "id_nodetarget_0" matches value "1795"
+    And the field "id_nodetarget_0" matches value "1796"
     And the field "id_nodetarget_1" matches value "1850"
 
   Scenario: Arrows drawn on the canvas fill the arrow rows
@@ -58,3 +58,15 @@ Feature: Create timeline questions
     And I press "id_submitbutton"
     And I choose "Edit question" action for "Causal" in the question bank
     And I should see "Glucagon release → Glucose uptake by cells"
+
+  Scenario: The axis can stand upright
+    Given the following "questions" exist:
+      | questioncategory | qtype    | name  | template |
+      | Test questions   | timeline | Scale | scale    |
+    And I am on the "Scale" "core_question > edit" page logged in as "teacher"
+    And ".qtype_timeline-vertical" "css_element" should not exist
+    When I set the field "Axis direction" to "Vertical"
+    Then ".qtype_timeline-vertical" "css_element" should exist
+    And I press "id_submitbutton"
+    And I choose "Edit question" action for "Scale" in the question bank
+    And the field "Axis direction" matches value "Vertical"

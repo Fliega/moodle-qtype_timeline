@@ -7,7 +7,7 @@
   @author     Fliega
   @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
 -->
-<XMLDB PATH="question/type/timeline/db" VERSION="20261215" COMMENT="XMLDB file for the timeline question type"
+<XMLDB PATH="question/type/timeline/db" VERSION="20261221" COMMENT="XMLDB file for the timeline question type"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../../lib/xmldb/xmldb.xsd"
 >
@@ -24,6 +24,7 @@
         <FIELD NAME="tickinterval" TYPE="char" LENGTH="30" NOTNULL="false" SEQUENCE="false" COMMENT="Distance between labelled major ticks"/>
         <FIELD NAME="minortickinterval" TYPE="char" LENGTH="30" NOTNULL="false" SEQUENCE="false" COMMENT="Distance between minor ticks, empty for none"/>
         <FIELD NAME="snaptoticks" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Whether cards snap to the finest tick"/>
+        <FIELD NAME="orientation" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="horizontal" SEQUENCE="false" COMMENT="Direction of the axis: horizontal, vertical or auto"/>
         <FIELD NAME="shufflecards" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Whether the card bank is shuffled per attempt"/>
         <FIELD NAME="axisweight" TYPE="number" LENGTH="6" NOTNULL="true" DEFAULT="1" SEQUENCE="false" DECIMALS="5" COMMENT="Share of the axis score in hybrid mode"/>
         <FIELD NAME="causalweight" TYPE="number" LENGTH="6" NOTNULL="true" DEFAULT="0" SEQUENCE="false" DECIMALS="5" COMMENT="Share of the causal score in hybrid mode"/>

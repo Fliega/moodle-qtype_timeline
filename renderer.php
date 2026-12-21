@@ -137,6 +137,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         $data = json_decode($response->to_json() ?: '{"p":{},"e":[]}', true);
         $config = [
             'mode' => $question->timelinemode,
+            'orientation' => $question->orientation,
             'axis' => $question->axis->export_for_js(),
             'lanes' => $lanes,
             'labels' => $labels,
@@ -181,7 +182,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                 $info['statustext'] = $this->status_text($question, $status, $cardresult);
             }
             if ($options->rightanswer && $question->axis->has_axis() && !$card->isdistractor && $card->target !== null) {
-                $info['target'] = $card->target;
+                $info['target'] = $question->axis->grading_target($card->target, $card->tolerance);
                 $info['targetlane'] = mode::has_lanes($question->timelinemode) && $question->lanes ? ($card->lane ?? 1) : null;
                 if ($cardresult && $cardresult->delta !== null && $status !== card_result::CORRECT) {
                     $info['deltatext'] = get_string('offby', 'qtype_timeline', $question->axis->format_delta($cardresult->delta));
@@ -394,7 +395,8 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             }
             $text = $title;
             if ($question->axis->has_axis() && $card->target !== null) {
-                $text .= ': ' . s($question->axis->format_value($card->target));
+                $target = $question->axis->grading_target($card->target, $card->tolerance);
+                $text .= ': ' . s($question->axis->format_value($target));
                 if ($card->tolerance > 0) {
                     $text .= ' ' . get_string(
                         'withtolerance',

@@ -32,6 +32,7 @@ use qtype_timeline\local\grading_config;
 use qtype_timeline\local\link;
 use qtype_timeline\local\mode;
 use qtype_timeline\local\numbering;
+use qtype_timeline\local\orientation;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -68,7 +69,7 @@ class qtype_timeline extends question_type {
 
     /** @var string[] Option fields stored as plain columns. */
     public const OPTION_FIELDS = ['timelinemode', 'axistype', 'axismin', 'axismax', 'axisunit',
-        'tickinterval', 'minortickinterval', 'snaptoticks', 'shufflecards'];
+        'tickinterval', 'minortickinterval', 'snaptoticks', 'orientation', 'shufflecards'];
 
     /**
      * Configured maximum number of cards.
@@ -103,7 +104,7 @@ class qtype_timeline extends question_type {
     #[\Override]
     public function save_defaults_for_new_questions(stdClass $fromform): void {
         parent::save_defaults_for_new_questions($fromform);
-        foreach (['timelinemode', 'axistype', 'snaptoticks', 'shufflecards'] as $name) {
+        foreach (['timelinemode', 'axistype', 'orientation', 'snaptoticks', 'shufflecards'] as $name) {
             if (isset($fromform->$name)) {
                 $this->set_default_value($name, (string)$fromform->$name);
             }
@@ -155,6 +156,8 @@ class qtype_timeline extends question_type {
             $options->$field = ($value === '' || $mode === mode::CAUSAL) ? null : $value;
         }
         $options->snaptoticks = empty($question->snaptoticks) ? 0 : 1;
+        $options->orientation = $mode === mode::CAUSAL ? orientation::HORIZONTAL
+            : orientation::clean($question->orientation ?? null);
         $options->shufflecards = empty($question->shufflecards) ? 0 : 1;
         if ($mode === mode::HYBRID) {
             $percent = max(0.0, min(100.0, (float)($question->axisweightpercent ?? 50)));
@@ -373,6 +376,7 @@ class qtype_timeline extends question_type {
         $question->incompatible = !empty($options->incompatible);
         $question->timelinemode = mode::clean($options->timelinemode ?? null);
         $question->axis = axis::from_options($options);
+        $question->orientation = orientation::clean($options->orientation ?? null);
         $question->gradingconfig = grading_config::from_json($options->gradingconfig ?? null);
         $question->axisweight = (float)($options->axisweight ?? 1);
         $question->causalweight = (float)($options->causalweight ?? 0);
@@ -596,6 +600,32 @@ class qtype_timeline extends question_type {
         return $out;
     }
 
+    /**
+     * Tells the author during an import which cards cannot reach their target because of snapping.
+     *
+     * The message is printed here because the import stops at the first question whose save returns a notice.
+     *
+     * @param stdClass $question Imported question in the shape of the form data.
+     */
+    private function warn_about_unreachable_cards(stdClass $question): void {
+        global $OUTPUT;
+        $axis = axis::from_options($question);
+        $titles = [];
+        foreach ($question->nodetitle ?? [] as $row => $title) {
+            $target = axis::parse_value($axis->type, (string)$question->nodetarget[$row]);
+            $tolerance = axis::parse_interval($axis->type, (string)$question->nodetolerance[$row]) ?? 0.0;
+            if ($target !== null && empty($question->nodedistractor[$row]) && !$axis->is_reachable($target, $tolerance)) {
+                $titles[] = s($title);
+            }
+        }
+        if ($titles) {
+            echo $OUTPUT->notification(get_string('importunreachable', 'qtype_timeline', [
+                'question' => s($question->name),
+                'cards' => implode(', ', $titles),
+            ]), 'warning');
+        }
+    }
+
     #[\Override]
     public function import_from_xml($data, $question, qformat_xml $format, $extra = null) {
         if (!isset($data['@']['type']) || $data['@']['type'] !== 'timeline') {
@@ -638,6 +668,7 @@ class qtype_timeline extends question_type {
             $qo->edgeweight[$row] = $format->getpath($edge, ['#', 'weight', 0, '#'], '1');
             $qo->edgefeedback[$row] = $format->getpath($edge, ['#', 'feedback', 0, '#'], '');
         }
+        $this->warn_about_unreachable_cards($qo);
         $format->import_combined_feedback($qo, $data, true);
         $format->import_hints($qo, $data, true, true, $format->get_format($qo->questiontextformat));
         return $qo;

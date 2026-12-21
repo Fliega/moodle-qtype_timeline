@@ -270,11 +270,70 @@ final class questiontype_test extends \advanced_testcase {
     public function test_privacy(): void {
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();
+        $this->assertContains('orientation', privacy\provider::PREFERENCES);
         $collection = privacy\provider::get_metadata(new \core_privacy\local\metadata\collection('qtype_timeline'));
         $this->assertCount(count(privacy\provider::PREFERENCES), $collection->get_collection());
         set_user_preference('qtype_timeline_timelinemode', 'hybrid', $user);
         privacy\provider::export_user_preferences((int)$user->id);
         $writer = \core_privacy\local\request\writer::with_context(\context_system::instance());
         $this->assertSame('hybrid', $writer->get_user_preferences('qtype_timeline')->timelinemode->value);
+    }
+
+    /**
+     * Orientation is saved, exported, imported and forced to horizontal for causal graphs.
+     */
+    public function test_orientation(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/question/format/xml/format.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category();
+        $scale = $generator->create_question('timeline', 'scale', ['category' => $category->id, 'orientation' => 'auto']);
+        $this->assertSame('auto', \question_bank::load_question($scale->id)->orientation);
+        $this->assertStringContainsString('<orientation>auto</orientation>', $this->export([(int)$scale->id]));
+        $causal = $generator->create_question('timeline', 'causal', ['category' => $category->id, 'orientation' => 'vertical']);
+        $this->assertSame('horizontal', $DB->get_field('qtype_timeline_options', 'orientation', ['questionid' => $causal->id]));
+        $odd = $generator->create_question('timeline', 'hybrid', ['category' => $category->id, 'orientation' => 'sideways']);
+        $this->assertSame('horizontal', \question_bank::load_question($odd->id)->orientation);
+    }
+
+    /**
+     * Importing a card that snapping keeps away from its target prints a warning but keeps the question.
+     */
+    public function test_import_warns_about_unreachable_cards(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/question/format/xml/format.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category();
+        $saved = $generator->create_question('timeline', 'scale', ['category' => $category->id, 'minortickinterval' => '10']);
+        $xml = $this->export([(int)$saved->id]);
+        // Files from before 1.1.0 have no orientation.
+        $xml = preg_replace('~<orientation>[^<]*</orientation>~', '', $xml);
+
+        $format = new \qformat_xml();
+        $file = make_request_directory() . '/questions.xml';
+        file_put_contents($file, $xml);
+        $format->setCategory($category);
+        $format->setContexts([\context::instance_by_id($category->contextid)]);
+        $format->setCourse(get_site());
+        $format->setFilename($file);
+        $format->setMatchgrades('error');
+        $format->setCatfromfile(false);
+        $format->setContextfromfile(false);
+        $format->setStoponerror(true);
+        ob_start();
+        $this->assertTrue($format->importpreprocess());
+        $this->assertTrue($format->importprocess());
+        $this->assertTrue($format->importpostprocess());
+        $output = ob_get_clean();
+        $this->assertStringContainsString('Declaration of Independence', $output);
+        $this->assertStringNotContainsString('Storming of the Bastille', $output);
+        $question = \question_bank::load_question((int)reset($format->questionids));
+        $this->assertSame('horizontal', $question->orientation);
+        [$fraction] = $question->grade_response($question->get_correct_response());
+        $this->assertEqualsWithDelta(1.0, $fraction, 1e-7);
     }
 }

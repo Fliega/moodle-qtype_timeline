@@ -123,4 +123,57 @@ final class axis_test extends \advanced_testcase {
         $this->assertEquals(29, axis::days_in_month(2000, 2));
         $this->assertEquals(28, axis::days_in_month(1900, 2));
     }
+
+    /**
+     * A target between two ticks is unreachable when its tolerance is smaller than the gap to the nearest tick.
+     */
+    public function test_reachable_targets(): void {
+        $axis = axis::from_options((object)['axistype' => 'date', 'axismin' => '1700', 'axismax' => '1900',
+            'tickinterval' => '20', 'minortickinterval' => '10', 'snaptoticks' => 1]);
+        $this->assertEquals(1780.0, $axis->nearest_reachable(1776));
+        $this->assertFalse($axis->is_reachable(1776, 0));
+        $this->assertFalse($axis->is_reachable(1776, 2));
+        $this->assertTrue($axis->is_reachable(1776, 4));
+        $this->assertTrue($axis->is_reachable(1780, 0));
+        $this->assertEquals(1780.0, $axis->grading_target(1776, 2));
+        $this->assertEquals(1776.0, $axis->grading_target(1776, 4));
+        $this->assertEquals(1780.0, $axis->answer_value(1776, 2));
+        $this->assertEquals(1776.0, $axis->answer_value(1776, 4));
+
+        // The end of the axis is reachable when rounding past the last tick clamps to it.
+        $odd = axis::from_options((object)['axistype' => 'numeric', 'axismin' => '0', 'axismax' => '100',
+            'tickinterval' => '8', 'snaptoticks' => 1]);
+        $this->assertEquals(100.0, $odd->nearest_reachable(99));
+        $this->assertTrue($odd->is_reachable(100, 0));
+        $this->assertFalse($odd->is_reachable(95, 0));
+
+        // Without snapping every value is reachable.
+        $free = axis::from_options((object)['axistype' => 'date', 'axismin' => '1700', 'axismax' => '1900',
+            'tickinterval' => '20', 'minortickinterval' => '10', 'snaptoticks' => 0]);
+        $this->assertTrue($free->is_reachable(1776, 0));
+        $this->assertEquals(1776.0, $free->grading_target(1776, 0));
+        $causal = axis::from_options((object)['timelinemode' => 'causal']);
+        $this->assertTrue($causal->is_reachable(5, 0));
+    }
+
+    /**
+     * Author inputs read back as the value they show, and fractional steps keep their decimals.
+     */
+    public function test_format_input_round_trip(): void {
+        $quarter = axis::from_options((object)['axistype' => 'numeric', 'axismin' => '0', 'axismax' => '10',
+            'tickinterval' => '1', 'minortickinterval' => '0.25', 'snaptoticks' => 1]);
+        $this->assertSame(2, $quarter->decimals());
+        $this->assertSame('0.25', $quarter->format_input(0.25));
+        $this->assertSame('7.75', $quarter->format_value(7.75));
+        $whole = axis::from_options((object)['axistype' => 'numeric', 'axismin' => '0', 'axismax' => '100',
+            'tickinterval' => '10', 'snaptoticks' => 1]);
+        $this->assertSame('42', $whole->format_input(42));
+        $this->assertSame('33.333333', $whole->format_input(100 / 3));
+        $dates = axis::from_options((object)['axistype' => 'date', 'axismin' => '1700', 'axismax' => '1900',
+            'tickinterval' => '20', 'snaptoticks' => 0]);
+        foreach ([1789.0, 1789.5, 1776.53] as $value) {
+            $text = $dates->format_input($value);
+            $this->assertEqualsWithDelta($value, axis::parse_value('date', $text), 1e-6, $text);
+        }
+    }
 }

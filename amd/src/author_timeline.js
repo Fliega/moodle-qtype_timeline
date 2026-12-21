@@ -24,7 +24,7 @@
 
 import Pending from 'core/pending';
 import {formatNumber, parseInterval, parseValue} from 'qtype_timeline/axis';
-import {Canvas, fill, loadStrings} from 'qtype_timeline/canvas_engine';
+import {Canvas, edgeKey, fill, loadStrings} from 'qtype_timeline/canvas_engine';
 
 const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoemptycard', 'authorproblems', 'cardnumber',
     'cardtarget'];
@@ -43,6 +43,7 @@ class AuthorEditor {
         this.root = root;
         this.form = root.closest('form');
         this.strings = strings;
+        this.cleared = new Map();
         this.canvas = new Canvas(root, strings, (change) => this.write(change));
         let timer = null;
         ['input', 'change'].forEach((type) => this.form.addEventListener(type, (event) => {
@@ -161,7 +162,7 @@ class AuthorEditor {
     }
 
     /**
-     * Reads the arrows as [from, to, label, row].
+     * Reads the arrows as [from, to, label].
      *
      * @param {string[]} labels Relationship labels.
      * @returns {Array}
@@ -169,7 +170,7 @@ class AuthorEditor {
     readEdges(labels) {
         return this.rows('edgefrom')
             .map((row) => [Number(this.value('edgefrom', row)), Number(this.value('edgeto', row)),
-                labels.indexOf(this.value('edgelabel', row)), row])
+                labels.indexOf(this.value('edgelabel', row))])
             .filter(([from, to]) => from && to && from !== to);
     }
 
@@ -220,6 +221,7 @@ class AuthorEditor {
         const labels = this.readLabels();
         this.canvas.load({
             mode, axis, lanes, labels, cards,
+            orientation: this.value('orientation'),
             author: true,
             readonly: false,
             response: {p: places, e: this.readEdges(labels)},
@@ -265,6 +267,7 @@ class AuthorEditor {
             edgeadd: () => this.writeNewEdge(change.edge),
             edgeremove: () => this.clearEdge(change.edge),
             edgelabel: () => this.writeEdgeLabel(change.edge),
+            restore: () => this.writeState(change.before),
         };
         writers[change.type]();
     }
@@ -283,6 +286,8 @@ class AuthorEditor {
             return;
         }
         this.set('nodetarget', row, this.canvas.axis.formatInput(place.x));
+        // Without snapping the field holds a rounded value.
+        place.x = parseValue(this.canvas.axis.type, this.value('nodetarget', row)) ?? place.x;
         if (place.l) {
             this.set('nodelane', row, place.l);
         }
@@ -301,6 +306,45 @@ class AuthorEditor {
     }
 
     /**
+     * Writes all differences between an earlier state and the canvas, after undo or redo.
+     *
+     * @param {object} before Earlier state.
+     */
+    writeState(before) {
+        const {places, edges, tolerances} = this.canvas;
+        const find = (list, edge) => list.find((other) => edgeKey(other) === edgeKey(edge));
+        before.edges.filter((edge) => !find(edges, edge)).forEach((edge) => this.clearEdge(edge));
+        this.canvas.cards.forEach((card, number) => {
+            if (places.has(number)) {
+                this.writePlace(number);
+            } else if (before.places.has(number)) {
+                this.writeUnplace({number, removed: []});
+            }
+            if (tolerances.get(number) !== before.tolerances.get(number)) {
+                this.set('nodetolerance', number - 1, formatNumber(tolerances.get(number) || 0, 6));
+            }
+        });
+        edges.forEach((edge) => {
+            if (find(before.edges, edge)) {
+                this.writeEdgeLabel(edge);
+            } else {
+                this.writeNewEdge(edge);
+            }
+        });
+    }
+
+    /**
+     * Finds the row of an arrow.
+     *
+     * @param {object} edge Arrow.
+     * @returns {number|undefined}
+     */
+    edgeRow(edge) {
+        return this.rows('edgefrom').find((row) => Number(this.value('edgefrom', row)) === edge.from
+            && Number(this.value('edgeto', row)) === edge.to);
+    }
+
+    /**
      * Writes a new arrow into the first free row.
      *
      * @param {object} edge Arrow.
@@ -309,12 +353,14 @@ class AuthorEditor {
         const free = this.rows('edgefrom')
             .find((row) => !Number(this.value('edgefrom', row)) && !Number(this.value('edgeto', row)));
         if (free === undefined) {
-            this.message(fill(this.strings.authormorerows, this.canvas.edges.filter((item) => item.row === undefined).length));
+            const missing = this.canvas.edges.filter((item) => this.edgeRow(item) === undefined);
+            this.message(fill(this.strings.authormorerows, missing.length));
             return;
         }
-        edge.row = free;
         this.set('edgefrom', free, edge.from);
         this.set('edgeto', free, edge.to);
+        // An arrow that comes back gets its weight and feedback again.
+        Object.entries(this.cleared.get(edgeKey(edge)) || {}).forEach(([name, value]) => this.set(name, free, value));
         this.writeEdgeLabel(edge);
     }
 
@@ -324,8 +370,9 @@ class AuthorEditor {
      * @param {object} edge Arrow.
      */
     writeEdgeLabel(edge) {
-        if (edge.row !== undefined) {
-            this.set('edgelabel', edge.row, this.canvas.labels[edge.label] || '');
+        const row = this.edgeRow(edge);
+        if (row !== undefined) {
+            this.set('edgelabel', row, this.canvas.labels[edge.label] || '');
         }
     }
 
@@ -335,11 +382,14 @@ class AuthorEditor {
      * @param {object} edge Arrow.
      */
     clearEdge(edge) {
-        if (edge.row !== undefined) {
-            this.set('edgefrom', edge.row, 0);
-            this.set('edgeto', edge.row, 0);
-            ['edgelabel', 'edgefeedback'].forEach((name) => this.set(name, edge.row, ''));
+        const row = this.edgeRow(edge);
+        if (row === undefined) {
+            return;
         }
+        const kept = {edgeweight: this.value('edgeweight', row), edgefeedback: this.value('edgefeedback', row)};
+        this.cleared.set(edgeKey(edge), kept);
+        const empty = {edgefrom: 0, edgeto: 0, edgelabel: '', edgefeedback: '', edgeweight: 1};
+        Object.entries(empty).forEach(([name, value]) => this.set(name, row, value));
     }
 
     /**

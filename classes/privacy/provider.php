@@ -37,7 +37,8 @@ class provider implements
     \core_privacy\local\metadata\provider,
     \core_privacy\local\request\user_preference_provider {
     /** @var string[] Preferences saved by the editing form. */
-    public const PREFERENCES = ['defaultmark', 'penalty', 'timelinemode', 'axistype', 'snaptoticks', 'shufflecards'];
+    public const PREFERENCES = ['defaultmark', 'penalty', 'timelinemode', 'axistype', 'orientation', 'snaptoticks',
+        'shufflecards'];
 
     /**
      * Describes the stored data.

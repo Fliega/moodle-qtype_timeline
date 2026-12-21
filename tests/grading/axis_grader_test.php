@@ -135,4 +135,20 @@ final class axis_grader_test extends \advanced_testcase {
         $this->assertSame(card_result::INCORRECT, $result->cards[2]->status);
         $this->assertSame(card_result::ORDERED, $result->cards[3]->status);
     }
+
+    /**
+     * A card whose target no snapped position can reach is graded from the nearest tick.
+     */
+    public function test_unreachable_target_graded_from_tick(): void {
+        $this->resetAfterTest();
+        $axis = new axis('date', 1700, 1900, 20, 10, '', true);
+        $grader = new axis_grader($axis, new grading_config(falloff: 0), false);
+        $cards = [1 => new card(1, 11, 'Independence', target: 1776, tolerance: 2)];
+        $result = $grader->grade($cards, response::from_parts([1 => ['x' => 1780, 'lane' => 0]]));
+        $this->assertSame(card_result::CORRECT, $result->cards[1]->status);
+        $this->assertEqualsWithDelta(1.0, $result->score, 1e-9);
+        $this->assertEqualsWithDelta(0.0, $result->cards[1]->delta, 1e-9);
+        $result = $grader->grade($cards, response::from_parts([1 => ['x' => 1770, 'lane' => 0]]));
+        $this->assertEqualsWithDelta(0.0, $result->score, 1e-9);
+    }
 }

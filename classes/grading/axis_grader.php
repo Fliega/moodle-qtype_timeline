@@ -64,8 +64,8 @@ final class axis_grader {
      * @return float From 0 to 1.
      */
     public static function position_score(float $value, float $target, float $tolerance, float $falloff): float {
-        // A tiny epsilon absorbs float noise from snapping (1789.1 - 0.1 etc.).
-        $outside = abs($value - $target) - $tolerance - 1e-9;
+        // The epsilon absorbs float noise from snapping (1789.1 - 0.1 etc.).
+        $outside = abs($value - $target) - $tolerance - axis::EPSILON;
         if ($outside <= 0) {
             return 1.0;
         }
@@ -109,7 +109,9 @@ final class axis_grader {
             if (!$place) {
                 $result = new card_result($card->number, card_result::UNPLACED, 0.0);
             } else {
-                $pos = self::position_score($place['x'], $card->target, $card->tolerance, $this->config->falloff);
+                // With snapping, a card may not be able to reach its target: grade against the nearest place it can reach.
+                $target = $this->axis->grading_target($card->target, $card->tolerance);
+                $pos = self::position_score($place['x'], $target, $card->tolerance, $this->config->falloff);
                 $status = $pos >= 1.0 ? card_result::CORRECT : ($pos > 0 ? card_result::NEAR : card_result::INCORRECT);
                 if ($pos < $this->config->ordercredit && $this->config->orderfallback && isset($ordered[$card->number])) {
                     $pos = $this->config->ordercredit;
@@ -122,7 +124,7 @@ final class axis_grader {
                         $pos *= $this->config->lanemultiplier;
                     }
                 }
-                $result = new card_result($card->number, $status, $pos, round($place['x'] - $card->target, 6), $lanecorrect);
+                $result = new card_result($card->number, $status, $pos, round($place['x'] - $target, 6), $lanecorrect);
             }
             $results[$card->number] = $result;
             $weighted += $card->weight * $result->score;
@@ -175,7 +177,8 @@ final class axis_grader {
                     continue;
                 }
                 $checked++;
-                $expected = $card->target <=> $other->target;
+                $expected = $this->axis->grading_target($card->target, $card->tolerance)
+                    <=> $this->axis->grading_target($other->target, $other->tolerance);
                 $actual = $place['x'] <=> $otherplace['x'];
                 if ($expected !== 0 && $actual !== $expected) {
                     $ok = false;

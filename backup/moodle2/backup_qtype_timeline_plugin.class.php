@@ -44,7 +44,7 @@ class backup_qtype_timeline_plugin extends backup_qtype_plugin {
 
         $options = new backup_nested_element('timeline', ['id'], [
             'timelinemode', 'axistype', 'axismin', 'axismax', 'axisunit', 'tickinterval', 'minortickinterval',
-            'snaptoticks', 'shufflecards', 'axisweight', 'causalweight', 'relationtypes', 'gradingconfig',
+            'snaptoticks', 'orientation', 'shufflecards', 'axisweight', 'causalweight', 'relationtypes', 'gradingconfig',
             'correctfeedback', 'correctfeedbackformat', 'partiallycorrectfeedback', 'partiallycorrectfeedbackformat',
             'incorrectfeedback', 'incorrectfeedbackformat', 'shownumcorrect',
         ]);

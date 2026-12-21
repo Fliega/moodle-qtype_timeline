@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 use qtype_timeline\local\axis;
 use qtype_timeline\local\mode;
+use qtype_timeline\local\orientation;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -111,14 +112,24 @@ class qtype_timeline_edit_form extends question_edit_form {
         $mform->setDefault('axismin', '1700');
         $mform->setDefault('axismax', '1900');
         $mform->setDefault('tickinterval', '20');
-        $mform->setDefault('minortickinterval', '5');
+        $mform->setDefault('minortickinterval', '1');
         $mform->hideIf('axisunit', 'axistype', 'eq', axis::TYPE_DATE);
 
         $mform->addElement('advcheckbox', 'snaptoticks', get_string('snaptoticks', 'qtype_timeline'));
         $mform->addHelpButton('snaptoticks', 'snaptoticks', 'qtype_timeline');
         $mform->setDefault('snaptoticks', $this->get_default_value('snaptoticks', 1));
 
-        foreach (['axistype', 'axismin', 'axismax', 'axisunit', 'tickinterval', 'minortickinterval', 'snaptoticks'] as $field) {
+        $orientations = [];
+        foreach (orientation::ALL as $orientation) {
+            $orientations[$orientation] = get_string('orientation' . $orientation, 'qtype_timeline');
+        }
+        $mform->addElement('select', 'orientation', get_string('orientation', 'qtype_timeline'), $orientations);
+        $mform->addHelpButton('orientation', 'orientation', 'qtype_timeline');
+        $mform->setDefault('orientation', $this->get_default_value('orientation', orientation::HORIZONTAL));
+
+        $axisfields = ['axistype', 'axismin', 'axismax', 'axisunit', 'tickinterval', 'minortickinterval', 'snaptoticks',
+            'orientation'];
+        foreach ($axisfields as $field) {
             $mform->hideIf($field, 'timelinemode', 'eq', mode::CAUSAL);
         }
 
@@ -551,7 +562,11 @@ class qtype_timeline_edit_form extends question_edit_form {
             }
         }
 
-        // Cards.
+        // Cards. Whether they reach their targets can only be judged on a valid axis.
+        $axisvalid = $hasaxis && !array_intersect_key($errors, array_flip(
+            ['axismin', 'axismax', 'tickinterval', 'minortickinterval']
+        ));
+        $axis = $axisvalid ? axis::from_options((object)$fromform) : null;
         $cardrows = [];
         $realcards = 0;
         foreach (($fromform['nodetitle'] ?? []) as $row => $title) {
@@ -577,8 +592,11 @@ class qtype_timeline_edit_form extends question_edit_form {
                     $errors["nodetarget[{$row}]"] = get_string('errortargetrange', 'qtype_timeline');
                 }
                 $tolerance = trim((string)($fromform['nodetolerance'][$row] ?? ''));
-                if ($tolerance !== '' && axis::parse_interval(axis::TYPE_NUMERIC, $tolerance) === null) {
+                $distance = $tolerance === '' ? 0.0 : axis::parse_interval(axis::TYPE_NUMERIC, $tolerance);
+                if ($distance === null) {
                     $errors["nodetolerance[{$row}]"] = get_string('errornotnegative', 'qtype_timeline');
+                } else if ($axis && !isset($errors["nodetarget[{$row}]"]) && !$axis->is_reachable($target, $distance)) {
+                    $errors["nodetarget[{$row}]"] = $this->unreachable_error($axis, $target);
                 }
             }
             $weight = trim((string)($fromform['nodeweight'][$row] ?? ''));
@@ -662,6 +680,22 @@ class qtype_timeline_edit_form extends question_edit_form {
             }
         }
         return $errors;
+    }
+
+    /**
+     * Error for a target on which no card can land, with the ways to repair it.
+     *
+     * @param axis $axis Axis.
+     * @param float $target Target.
+     * @return string
+     */
+    private function unreachable_error(axis $axis, float $target): string {
+        $nearest = $axis->nearest_reachable($target);
+        return get_string('errorunreachable', 'qtype_timeline', [
+            'nearest' => $axis->format_input($nearest),
+            // Rounded up, so that the suggested tolerance is always enough.
+            'tolerance' => axis::format_number(ceil(abs($nearest - $target) * 1000 - 1e-6) / 1000, 3),
+        ]);
     }
 
     /**

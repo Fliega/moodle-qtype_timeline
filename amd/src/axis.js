@@ -188,7 +188,12 @@ export class Axis {
      */
     get decimals() {
         const step = this.snapStep;
-        return step <= 0 || step >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(step) - 1e-9));
+        const exact = [0, 1, 2, 3].find((decimals) => [step, this.min].every((value) =>
+            Math.abs(Number(value.toFixed(decimals)) - value) < 1e-9));
+        if (exact !== undefined) {
+            return exact;
+        }
+        return step >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(step) - 1e-9));
     }
 
     /**
@@ -196,10 +201,11 @@ export class Axis {
      *
      * @param {number} value Decimal year.
      * @param {boolean} display True for display, false for the form field.
+     * @param {boolean} withday Whether to show month and day.
      * @returns {string}
      */
-    formatDate(value, display) {
-        if (this.snapStep >= 1) {
+    formatDate(value, display, withday = this.snapStep < 1) {
+        if (!withday) {
             const rounded = Math.round(value);
             return display && rounded < 0 ? this.bce.replace('{$a}', -rounded) : String(rounded);
         }
@@ -231,13 +237,20 @@ export class Axis {
     /**
      * Formats a value for an author field.
      *
+     * With snapping, the text reads back as exactly the same tick. Without it, a readable value is close enough.
+     *
      * @param {number} value Axis value.
      * @returns {string}
      */
     formatInput(value) {
-        if (this.type === 'date') {
-            return this.formatDate(value, false);
+        if (this.type === 'steps') {
+            return String(Math.round(value));
         }
-        return this.type === 'steps' ? String(Math.round(value)) : formatNumber(value, this.decimals);
+        const texts = this.type === 'date' ? [this.formatDate(value, false), this.formatDate(value, false, true)]
+            : [formatNumber(value, this.decimals)];
+        if (!this.snap) {
+            return texts[0];
+        }
+        return texts.find((text) => Math.abs(parseValue(this.type, text) - value) <= 1e-6) ?? formatNumber(value, 6);
     }
 }

@@ -19,6 +19,8 @@ declare(strict_types=1);
 namespace qtype_timeline;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use qtype_timeline\local\axis;
 use qtype_timeline\local\response;
 
 defined('MOODLE_INTERNAL') || die();
@@ -159,5 +161,84 @@ final class question_test extends \advanced_testcase {
         $this->assertNull($question->validate_can_regrade_with_other_version($other));
         $this->assertNotNull($question->validate_can_regrade_with_other_version(\qtype_timeline_test_helper::make('causal')));
         $this->assertInstanceOf(response::class, $question->parse_response([]));
+    }
+
+    /**
+     * Axes, ticks, targets and tolerances for the right answer check.
+     *
+     * @return array
+     */
+    public static function grid_provider(): array {
+        $axes = [
+            'years, minor 10' => ['date', '1700', '1900', '20', '10'],
+            'years, minor 1' => ['date', '1700', '1900', '20', '1'],
+            'years, tick 7' => ['date', '1700', '1900', '7', ''],
+            'months' => ['date', '2000', '2002', '1', '0.25'],
+            'numbers, quarter' => ['numeric', '-5', '5', '1', '0.25'],
+            'numbers, tick 30' => ['numeric', '0', '100', '30', ''],
+            'numbers, minor 3' => ['numeric', '0', '100', '10', '3'],
+        ];
+        $cases = [];
+        foreach ($axes as $name => $axis) {
+            foreach ([0, 1] as $snap) {
+                $cases[$name . ($snap ? ', snapped' : ', free')] = array_merge($axis, [$snap]);
+            }
+        }
+        return $cases;
+    }
+
+    /**
+     * The right answer of every question grades to full marks, whatever the snapping.
+     *
+     * Questions the form accepts are checked as they are, and questions saved before 1.1.0
+     * with unreachable targets are graded from the nearest tick, so they pass too.
+     *
+     * @param string $type Axis type.
+     * @param string $min Axis start.
+     * @param string $max Axis end.
+     * @param string $tick Major tick.
+     * @param string $minor Minor tick.
+     * @param int $snap Snap to ticks.
+     * @dataProvider grid_provider
+     */
+    #[DataProvider('grid_provider')]
+    public function test_right_answer_grades_full_over_grid(
+        string $type,
+        string $min,
+        string $max,
+        string $tick,
+        string $minor,
+        int $snap
+    ): void {
+        $this->resetAfterTest();
+        $data = \qtype_timeline_test_helper::question_data('scale');
+        $data->options->axistype = $type;
+        $data->options->axismin = $min;
+        $data->options->axismax = $max;
+        $data->options->tickinterval = $tick;
+        $data->options->minortickinterval = $minor;
+        $data->options->snaptoticks = $snap;
+        $axis = axis::from_options($data->options);
+        $span = $axis->max - $axis->min;
+        $targets = [$axis->min, $axis->max];
+        foreach ([0.13, 0.38, 0.5, 0.76, 0.97] as $share) {
+            $targets[] = round($axis->min + $span * $share, 4);
+        }
+        $nodes = array_values($data->options->nodes);
+        foreach ($targets as $target) {
+            foreach ([0, 0.5, 1, 2, 5] as $tolerance) {
+                foreach ([0, 1, 2] as $row) {
+                    $nodes[$row]->targetpos = $target;
+                    $nodes[$row]->tolerance = $tolerance * $axis->snap_step() / 2 + $row * $tolerance;
+                }
+                $question = (new \qtype_timeline())->make_question($data);
+                $label = "{$target} ± {$nodes[0]->tolerance}";
+                [$fraction] = $question->grade_response($question->get_correct_response());
+                $this->assertEqualsWithDelta(1.0, $fraction, 1e-7, $label);
+                if (!$snap) {
+                    $this->assertTrue($axis->is_reachable($target, (float)$nodes[0]->tolerance), $label);
+                }
+            }
+        }
     }
 }

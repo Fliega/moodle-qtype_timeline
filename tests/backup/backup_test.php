@@ -285,4 +285,21 @@ final class backup_test extends \advanced_testcase {
         $this->assertSame([1, 0], array_column($options->nodes, 'lanenumber'));
         $this->assertSame([2, 0], [$options->edges[0]->fromnumber, $options->edges[0]->tonumber]);
     }
+
+    /**
+     * Backups made before orientation existed restore as horizontal.
+     */
+    public function test_convert_backup_without_orientation(): void {
+        $data = \restore_qtype_timeline_plugin::convert_backup_to_questiondata([
+            'qtype' => 'timeline',
+            'name' => 'Old',
+            'plugin_qtype_timeline_question' => [
+                'timeline' => [['timelinemode' => 'scale', 'axistype' => 'date']],
+                'nodes' => ['node' => [['id' => 5, 'laneid' => null]]],
+            ],
+        ]);
+        $this->assertSame('horizontal', $data->options->orientation);
+        $this->assertCount(1, $data->options->nodes);
+        $this->assertSame([], $data->options->edges);
+    }
 }

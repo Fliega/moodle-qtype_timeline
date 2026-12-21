@@ -24,6 +24,7 @@
  */
 
 use qtype_timeline\local\numbering;
+use qtype_timeline\local\orientation;
 
 /**
  * Restores options, swimlanes, cards and arrows of timeline questions.
@@ -157,6 +158,8 @@ class restore_qtype_timeline_plugin extends restore_qtype_plugin {
                 $data[$group][$element] ?? []
             );
         }
+        // Backups made before 1.1.0 have no orientation.
+        $questiondata->options->orientation = orientation::clean($questiondata->options->orientation ?? null);
         numbering::apply($questiondata->options);
         return $questiondata;
     }

@@ -149,6 +149,26 @@ final class axis {
     }
 
     /**
+     * Builds the axis only from valid settings, as the editing form accepts them.
+     *
+     * @param \stdClass $options Form data or options record.
+     * @return self|null Null when the mode has no axis or the bounds or the major interval are not valid.
+     */
+    public static function from_valid_options(\stdClass $options): ?self {
+        if (!mode::has_axis(mode::clean($options->timelinemode ?? null))) {
+            return null;
+        }
+        $type = (string)($options->axistype ?? '');
+        $min = self::parse_value($type, (string)($options->axismin ?? ''));
+        $max = self::parse_value($type, (string)($options->axismax ?? ''));
+        $tick = self::parse_interval($type, (string)($options->tickinterval ?? ''));
+        if ($min === null || $max === null || $max <= $min || !$tick || ($max - $min) / $tick > self::MAX_TICKS) {
+            return null;
+        }
+        return self::from_options($options);
+    }
+
+    /**
      * Whether this axis is real (not the "none" placeholder of causal graphs).
      *
      * @return bool
@@ -481,6 +501,23 @@ final class axis {
     public function is_reachable(float $target, float $tolerance): bool {
         $slack = max(self::EPSILON, 0.02 * $this->snap_step());
         return !$this->has_axis() || abs($this->nearest_reachable($target) - $target) <= $tolerance + $slack;
+    }
+
+    /**
+     * The nearest position a card can land on, and the tolerance that would make a target reachable.
+     *
+     * Used in the messages about unreachable targets. The tolerance is rounded up, so it is always enough.
+     *
+     * @param float $target Target.
+     * @return array Formatted values, keys nearest and tolerance.
+     */
+    public function reachable_hint(float $target): array {
+        $nearest = $this->nearest_reachable($target);
+        return [
+            'nearest' => $this->format_input($nearest),
+            'tolerance' => $this->type === self::TYPE_DATETIME ? self::format_interval(ceil(abs($nearest - $target) - 1e-6))
+                : self::format_number(ceil(abs($nearest - $target) * 1000 - 1e-6) / 1000, 3),
+        ];
     }
 
     /**

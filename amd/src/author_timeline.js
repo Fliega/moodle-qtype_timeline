@@ -22,12 +22,23 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import Ajax from 'core/ajax';
+import Notification from 'core/notification';
 import Pending from 'core/pending';
+import Templates from 'core/templates';
 import {parseInterval, parseValue} from 'qtype_timeline/axis';
 import {Canvas, edgeKey, fill, loadStrings} from 'qtype_timeline/canvas_engine';
 
-const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoemptycard', 'authorproblems', 'cardnumber',
-    'cardtarget'];
+const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoemptycard', 'checksheading'];
+
+/** Form fields the server needs to check or grade the question on the form. */
+const DRAFT_FIELDS = new RegExp('^(timelinemode|axis[a-z]*|tickinterval|minortickinterval|snaptoticks|orientation|relationtypes'
+    + '|lane(label|color)|node(title|distractor|target|tolerance|targetend|endtolerance|lane|weight|layoutx|layouty)'
+    + '|nodefeedback\\[\\d+\\]\\[text\\]|edge(from|to|label|weight|feedback)|falloff|lanemultiplier|orderfallback|ordercredit'
+    + '|labelmultiplier|transitive|transitivecredit|distractorpenalty|intervalscoring)(\\[\\d+\\])?$');
+
+/** Delay before the question on the form is checked again, in milliseconds. */
+const CHECK_DELAY = 600;
 
 /**
  * Connects the canvas with the question form.
@@ -44,7 +55,13 @@ class AuthorEditor {
         this.form = root.closest('form');
         this.strings = strings;
         this.cleared = new Map();
-        this.canvas = new Canvas(root, strings, (change) => this.write(change));
+        this.contextid = Number(root.dataset.contextid);
+        this.trying = false;
+        this.tryResponse = {p: {}, e: []};
+        this.state = null;
+        this.checkTimer = null;
+        this.checkPending = null;
+        this.canvas = new Canvas(root, strings, (change) => (this.trying ? this.tryChanged() : this.write(change)));
         let timer = null;
         ['input', 'change'].forEach((type) => this.form.addEventListener(type, (event) => {
             if (!this.writing && !root.contains(event.target)) {
@@ -53,6 +70,14 @@ class AuthorEditor {
             }
         }));
         this.region('addcard').addEventListener('click', () => this.addCard());
+        this.region('viewedit').addEventListener('click', () => this.setTrying(false));
+        this.region('viewtry').addEventListener('click', () => this.setTrying(true));
+        this.region('trycheck').addEventListener('click', () => this.check());
+        this.region('tryagain').addEventListener('click', () => this.showTry());
+        this.region('tryreset').addEventListener('click', () => {
+            this.tryResponse = {p: {}, e: []};
+            this.showTry();
+        });
         this.read();
     }
 
@@ -223,9 +248,10 @@ class AuthorEditor {
                 duration: Boolean(axis) && this.value('nodedistractor', row) === '' && this.readEnd(axis, row) !== null}));
         this.region('canvasarea').hidden = !axis || !cards.length;
         this.message(cards.length ? '' : this.strings.authornocards);
+        this.scheduleChecks();
         if (!axis) {
+            this.state = null;
             this.message(this.strings.authorfixaxis);
-            this.problems([]);
             return;
         }
         const places = {};
@@ -240,17 +266,156 @@ class AuthorEditor {
             .filter((lane) => lane.label !== '')
             .map((lane) => ({...lane, color: /^#[0-9a-f]{6}$/i.test(lane.color) ? lane.color : ''})) : [];
         const labels = this.readLabels();
+        this.state = {mode, axis, lanes, labels, cards, orientation: this.value('orientation')};
+        if (this.trying) {
+            this.showTry();
+            return;
+        }
         this.canvas.load({
-            mode, axis, lanes, labels, cards,
-            orientation: this.value('orientation'),
+            ...this.state,
             author: true,
             readonly: false,
             response: {p: places, e: this.readEdges(labels)},
             tolerances: cards.map((card) => [card.number,
                 parseInterval(this.value('nodetolerance', card.number - 1), axis.type) || 0]),
         });
-        this.problems(cards.filter((card) => !card.distractor && !places[card.number] && axis.type !== 'none'
-            && this.value('nodetarget', card.number - 1) !== ''));
+    }
+
+    /**
+     * Switches between editing the answer key and trying the question as a student.
+     *
+     * @param {boolean} trying Whether to try the question.
+     */
+    setTrying(trying) {
+        this.trying = trying;
+        [['viewedit', !trying], ['viewtry', trying]].forEach(([name, active]) => {
+            this.region(name).classList.toggle('active', active);
+            this.region(name).setAttribute('aria-pressed', String(active));
+        });
+        this.region('tryintro').hidden = !trying;
+        this.region('addcard').hidden = trying;
+        if (!trying) {
+            ['trycheck', 'tryagain', 'tryreset', 'tryresult'].forEach((name) => {
+                this.region(name).hidden = true;
+            });
+        }
+        this.read();
+    }
+
+    /**
+     * Shows the question as a student sees it, with the answer so far.
+     *
+     * Cards and lanes are numbered as in the saved question: in form order, without empty rows.
+     *
+     * @param {object|null} review Review data after a check, null to change the answer.
+     */
+    showTry(review = null) {
+        if (!this.state) {
+            return;
+        }
+        const {cards, lanes} = this.state;
+        this.canvas.load({
+            ...this.state,
+            cards: cards.map((card, index) => ({number: index + 1, title: card.title, html: '', duration: card.duration})),
+            lanes: lanes.map((lane, index) => ({...lane, number: index + 1})),
+            author: false,
+            readonly: Boolean(review),
+            review,
+            response: this.tryResponse,
+        });
+        this.region('trycheck').hidden = Boolean(review);
+        this.region('tryreset').hidden = Boolean(review);
+        this.region('tryagain').hidden = !review;
+        this.region('tryresult').hidden = !review;
+    }
+
+    /**
+     * Keeps the answer of a try.
+     */
+    tryChanged() {
+        this.tryResponse = {
+            p: Object.fromEntries(this.canvas.places),
+            e: this.canvas.edges.map((edge) => [edge.from, edge.to, edge.label]),
+        };
+    }
+
+    /**
+     * Grades the answer of a try on the server and shows the score with its breakdown.
+     */
+    async check() {
+        const pending = new Pending('qtype_timeline/author_timeline:check');
+        const button = this.region('trycheck');
+        button.disabled = true;
+        try {
+            const result = await Promise.resolve(Ajax.call([{methodname: 'qtype_timeline_try_draft', args: {
+                contextid: this.contextid,
+                formdata: this.formJson(),
+                response: JSON.stringify(this.tryResponse),
+            }}])[0]);
+            this.message(result.ok ? '' : result.message);
+            if (result.ok) {
+                const {html, js} = await Templates.renderForPromise('qtype_timeline/try_result', {
+                    ...result,
+                    hascards: result.cards.length > 0,
+                    hasedges: result.edges.length > 0,
+                    hasmissed: result.missed.length > 0,
+                });
+                Templates.replaceNodeContents(this.region('tryresult'), html, js);
+                this.showTry(JSON.parse(result.review));
+            }
+        } catch (error) {
+            Notification.exception(error);
+        } finally {
+            button.disabled = false;
+            pending.resolve();
+        }
+    }
+
+    /**
+     * The form fields the server needs, as JSON.
+     *
+     * @returns {string}
+     */
+    formJson() {
+        const data = {};
+        for (const [name, value] of new FormData(this.form)) {
+            // Checkboxes come after their hidden field of the same name, so the last value wins.
+            if (typeof value === 'string' && DRAFT_FIELDS.test(name)) {
+                data[name] = value;
+            }
+        }
+        return JSON.stringify(data);
+    }
+
+    /**
+     * Checks the question on the form again after a short pause.
+     */
+    scheduleChecks() {
+        clearTimeout(this.checkTimer);
+        if (!this.checkPending) {
+            this.checkPending = new Pending('qtype_timeline/author_timeline:checks');
+        }
+        this.checkTimer = setTimeout(() => this.runChecks(), CHECK_DELAY);
+    }
+
+    /**
+     * Asks the server for problems worth a look and lists them above the canvas.
+     */
+    async runChecks() {
+        const pending = this.checkPending;
+        this.checkPending = null;
+        try {
+            const result = await Promise.resolve(Ajax.call([{methodname: 'qtype_timeline_check_draft', args: {
+                contextid: this.contextid,
+                formdata: this.formJson(),
+            }}])[0]);
+            this.problems(result.warnings);
+        } catch (error) {
+            // The checks only advise; the form validates everything again when it is saved.
+            this.problems([]);
+        } finally {
+            pending?.resolve();
+        }
     }
 
     /**
@@ -264,15 +429,24 @@ class AuthorEditor {
     }
 
     /**
-     * Lists the cards whose target is not a valid position.
+     * Lists the warnings of the checks.
      *
-     * @param {Array} cards Cards.
+     * @param {Array} warnings Warnings with a message each.
      */
-    problems(cards) {
+    problems(warnings) {
         const region = this.region('problems');
-        region.hidden = !cards.length;
-        region.textContent = cards.length ? this.strings.authorproblems + ' ' + cards.map((card) =>
-            `${fill(this.strings.cardnumber, card.number)} (${card.title}): ${this.strings.cardtarget}`).join('; ') : '';
+        region.hidden = !warnings.length;
+        const heading = document.createElement('p');
+        heading.className = 'fw-bold mb-1';
+        heading.textContent = this.strings.checksheading;
+        const list = document.createElement('ul');
+        list.className = 'mb-0';
+        warnings.forEach((warning) => {
+            const item = document.createElement('li');
+            item.textContent = warning.message;
+            list.append(item);
+        });
+        region.replaceChildren(...(warnings.length ? [heading, list] : []));
     }
 
     /**
@@ -292,6 +466,7 @@ class AuthorEditor {
             restore: () => this.writeState(change.before),
         };
         writers[change.type]();
+        this.scheduleChecks();
     }
 
     /**
@@ -317,7 +492,6 @@ class AuthorEditor {
         if (place.l) {
             this.set('nodelane', row, place.l);
         }
-        this.problems([]);
     }
 
     /**
@@ -432,9 +606,34 @@ class AuthorEditor {
 }
 
 /**
+ * Lets the author read a CSV file into the card table field.
+ */
+const initFileImport = () => {
+    const region = document.querySelector('[data-region="qtype_timeline-importfile"]');
+    const area = region?.closest('form')?.querySelector('[name="importtable"]');
+    if (!area) {
+        return;
+    }
+    const input = region.querySelector('input[type="file"]');
+    region.hidden = false;
+    input.addEventListener('change', async() => {
+        const file = input.files[0];
+        if (!file) {
+            return;
+        }
+        const pending = new Pending('qtype_timeline/author_timeline:file');
+        area.value = await file.text();
+        area.dispatchEvent(new Event('change', {bubbles: true}));
+        input.value = '';
+        pending.resolve();
+    });
+};
+
+/**
  * Starts the visual editor.
  */
 export const init = async() => {
+    initFileImport();
     const root = document.querySelector('[data-region="qtype_timeline-author"]');
     if (!root) {
         return;

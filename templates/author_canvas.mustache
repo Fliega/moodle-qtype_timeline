@@ -25,12 +25,14 @@
 
     Context variables required for this template:
     * uniqid - Unique id of the root element.
+    * contextid - Context of the question bank, for checking and trying the question.
     * maxcards - Card limit.
     * maxlanes - Lane limit.
 
     Example context (json):
     {
         "uniqid": "qtype_timeline-author1",
+        "contextid": 1,
         "maxcards": 40,
         "maxlanes": 8,
         "editable": true,
@@ -39,11 +41,22 @@
         "hasperiods": true
     }
 }}
-<div class="qtype_timeline qtype_timeline-author qtype_timeline-nojs" id="{{uniqid}}" data-region="qtype_timeline-author" data-maxcards="{{maxcards}}" data-maxlanes="{{maxlanes}}">
+<div class="qtype_timeline qtype_timeline-author qtype_timeline-nojs" id="{{uniqid}}" data-region="qtype_timeline-author" data-contextid="{{contextid}}" data-maxcards="{{maxcards}}" data-maxlanes="{{maxlanes}}">
     <p class="small text-body-secondary">{{#str}}authorintro, qtype_timeline{{/str}}</p>
     <div class="alert alert-warning small" data-region="problems" role="status" hidden></div>
     <p class="alert alert-info small" data-region="message" hidden></p>
     <div data-region="canvasarea">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2" data-region="trybar">
+            <div class="btn-group btn-group-sm" role="group" aria-label="{{#str}}viewswitch, qtype_timeline{{/str}}">
+                <button type="button" class="btn btn-outline-primary active" data-region="viewedit" aria-pressed="true">{{#str}}viewedit, qtype_timeline{{/str}}</button>
+                <button type="button" class="btn btn-outline-primary" data-region="viewtry" aria-pressed="false">{{#str}}viewtry, qtype_timeline{{/str}}</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-region="trycheck" hidden>{{#str}}trycheck, qtype_timeline{{/str}}</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-region="tryagain" hidden>{{#str}}tryagain, qtype_timeline{{/str}}</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-region="tryreset" hidden>{{#str}}tryreset, qtype_timeline{{/str}}</button>
+        </div>
+        <p class="small text-body-secondary" data-region="tryintro" hidden>{{#str}}tryintro, qtype_timeline{{/str}}</p>
+        <div class="qtype_timeline-tryresult border rounded p-2 mb-2" data-region="tryresult" aria-live="polite" hidden></div>
         {{> qtype_timeline/toolbar }}
         <div class="qtype_timeline-bankwrap mb-2">
             <div class="qtype_timeline-banklabel small fw-bold mb-1" id="{{uniqid}}-banklabel">{{#str}}authorbank, qtype_timeline{{/str}}</div>

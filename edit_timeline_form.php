@@ -26,9 +26,12 @@
 declare(strict_types=1);
 
 use qtype_timeline\local\axis;
+use qtype_timeline\local\form_tools;
 use qtype_timeline\local\grading_config;
+use qtype_timeline\local\label_presets;
 use qtype_timeline\local\mode;
 use qtype_timeline\local\orientation;
+use qtype_timeline\local\starter;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -60,6 +63,16 @@ class qtype_timeline_edit_form extends question_edit_form {
     /** @var int Arrow rows shown for a new question. */
     private const START_EDGES = 3;
 
+    /** @var string[] Fields the authoring tools read, besides the repeated card, lane and arrow fields. */
+    private const TOOL_FIELDS = ['name', 'questiontext', 'axisweightpercent', 'relationtypes', 'importtable', 'starter',
+        'labelpreset', 'bulkcards', 'bulktolerance', 'bulklane', 'bulkweight', 'lanelabel', 'lanecolor', 'nodetitle',
+        'nodecontent', 'nodedistractor', 'nodetarget', 'nodetolerance', 'nodetargetend', 'nodeendtolerance', 'nodelane',
+        'nodeweight', 'nodelayoutx', 'nodelayouty', 'nodefeedback', 'edgefrom', 'edgeto', 'edgelabel', 'edgeweight',
+        'edgefeedback'];
+
+    /** @var form_tools|null Result of the authoring tool whose button was pressed. */
+    private ?form_tools $tools = null;
+
     #[\Override]
     public function qtype() {
         return 'timeline';
@@ -67,14 +80,214 @@ class qtype_timeline_edit_form extends question_edit_form {
 
     #[\Override]
     protected function definition_inner($mform) {
+        $this->tools = $this->run_tools();
         $this->add_layout_fields($mform);
+        $this->add_import_fields($mform);
         $this->add_canvas_editor($mform);
         $this->add_lane_fields($mform);
         $this->add_card_fields($mform);
+        $this->add_bulk_fields($mform);
         $this->add_edge_fields($mform);
         $this->add_grading_fields($mform);
         $this->add_combined_feedback_fields(true);
         $this->add_interactive_settings(true, true);
+        if ($this->tools) {
+            // Constants win over the submitted values, so the form shows what the tool made of them.
+            $mform->setConstants($this->tools->changes);
+        }
+    }
+
+    /**
+     * Runs the authoring tool whose button was pressed, if any.
+     *
+     * @return form_tools|null
+     */
+    private function run_tools(): ?form_tools {
+        foreach (form_tools::BUTTONS as $button) {
+            $this->_form->registerNoSubmitButton($button);
+        }
+        foreach (form_tools::BUTTONS as $button) {
+            if ((string)$this->optional_param($button, '', PARAM_RAW) === '') {
+                continue;
+            }
+            $fields = array_merge(qtype_timeline::OPTION_FIELDS, qtype_timeline::GRADING_FIELDS, self::TOOL_FIELDS);
+            $data = [];
+            foreach ($fields as $field) {
+                $value = $this->optional_param($field, null, PARAM_RAW);
+                if ($value !== null) {
+                    $data[$field] = $value;
+                }
+            }
+            return (new form_tools($data, qtype_timeline::max_cards(), qtype_timeline::max_lanes()))->run($button);
+        }
+        return null;
+    }
+
+    #[\Override]
+    public function optional_param($name, $default, $type) {
+        $value = parent::optional_param($name, $default, $type);
+        if (isset($this->tools->rows[$name])) {
+            // A tool that adds cards, lanes or arrows needs more rows than were submitted.
+            return max((int)$value, $this->tools->rows[$name]);
+        }
+        return $value;
+    }
+
+    /**
+     * Messages of the tool that ran, for the section of its button.
+     *
+     * @param MoodleQuickForm $mform Form.
+     * @param string $section Form header name.
+     */
+    private function add_tool_messages(MoodleQuickForm $mform, string $section): void {
+        global $OUTPUT;
+        if (!$this->tools || !in_array($section, form_tools::SECTIONS, true)) {
+            return;
+        }
+        $html = '';
+        foreach ($this->tools->messages as $message) {
+            $html .= $OUTPUT->notification(s($message['text']), $message['type'], false);
+        }
+        foreach (form_tools::BUTTONS as $button) {
+            if (form_tools::SECTIONS[$button] === $section && $this->optional_param($button, '', PARAM_RAW) !== '') {
+                $mform->addElement('static', $section . 'messages', '', $html);
+                $mform->setExpanded($section);
+                return;
+            }
+        }
+    }
+
+    /**
+     * Sample questions and the card table import.
+     *
+     * @param MoodleQuickForm $mform Form.
+     */
+    protected function add_import_fields(MoodleQuickForm $mform): void {
+        global $OUTPUT;
+        $mform->addElement('header', 'importheader', get_string('importheader', 'qtype_timeline'));
+        $mform->setExpanded('importheader', empty($this->question->id), true);
+        $this->add_tool_messages($mform, 'importheader');
+
+        if (empty($this->question->id)) {
+            $mform->addGroup([
+                $mform->createElement('select', 'starter', get_string('starter', 'qtype_timeline'), starter::menu()),
+                $mform->createElement('submit', 'applystarter', get_string('applystarter', 'qtype_timeline')),
+            ], 'startergroup', get_string('starter', 'qtype_timeline'), ' ', false);
+            $mform->addHelpButton('startergroup', 'starter', 'qtype_timeline');
+        }
+
+        $mform->addElement('textarea', 'importtable', get_string('importtable', 'qtype_timeline'), [
+            'rows' => 6,
+            'cols' => 70,
+            'class' => 'qtype_timeline-importtable font-monospace',
+            'placeholder' => get_string('importplaceholder', 'qtype_timeline'),
+        ]);
+        $mform->setType('importtable', PARAM_RAW);
+        $mform->addHelpButton('importtable', 'importtable', 'qtype_timeline');
+        $mform->addElement('static', 'importfile', '', $OUTPUT->render_from_template('qtype_timeline/import_file', [
+            'uniqid' => html_writer::random_id('qtype_timeline-importfile'),
+        ]));
+        $mform->addGroup([
+            $mform->createElement('submit', 'importcheck', get_string('importcheck', 'qtype_timeline')),
+            $mform->createElement('submit', 'importadd', get_string('importadd', 'qtype_timeline')),
+        ], 'importbuttons', '', ' ', false);
+        if ($this->tools?->table) {
+            $mform->addElement(
+                'static',
+                'importpreview',
+                get_string('importpreview', 'qtype_timeline'),
+                $this->render_preview($this->tools->table)
+            );
+        }
+    }
+
+    /**
+     * Preview of a checked card table.
+     *
+     * @param \qtype_timeline\local\card_table $table Table.
+     * @return string HTML.
+     */
+    private function render_preview(\qtype_timeline\local\card_table $table): string {
+        global $OUTPUT;
+        $lanes = (array)$this->optional_param('lanelabel', [], PARAM_RAW);
+        $rows = [];
+        foreach ($table->rows as $row) {
+            $lane = $row['lanenumber'] ? ($table->newlanes[$row['lanenumber']] ?? $lanes[$row['lanenumber'] - 1] ?? '') : '';
+            $rows[] = [
+                'line' => $row['line'],
+                'title' => $row['title'],
+                'position' => $row['distractor'] ? '' : $row['position'],
+                'end' => $row['distractor'] ? '' : $row['end'],
+                'tolerance' => $row['distractor'] ? '' : $row['tolerance'],
+                'lane' => (string)$lane,
+                'newlane' => isset($table->newlanes[$row['lanenumber']]),
+                'distractor' => (bool)$row['distractor'],
+                'errors' => $row['errors'],
+                'ok' => !$row['errors'],
+            ];
+        }
+        return $OUTPUT->render_from_template('qtype_timeline/import_preview', [
+            'rows' => $rows,
+            'hasrows' => (bool)$rows,
+            'errors' => $table->errors,
+        ]);
+    }
+
+    /**
+     * Tools for several cards at once.
+     *
+     * @param MoodleQuickForm $mform Form.
+     */
+    protected function add_bulk_fields(MoodleQuickForm $mform): void {
+        $mform->addElement('header', 'bulkheader', get_string('bulkheader', 'qtype_timeline'));
+        $this->add_tool_messages($mform, 'bulkheader');
+        $mform->addElement('static', 'bulkintro', '', get_string('bulkintro', 'qtype_timeline'));
+
+        $titles = (array)$this->optional_param('nodetitle', [], PARAM_RAW);
+        if (!$titles) {
+            foreach (array_values($this->question->options->nodes ?? []) as $row => $node) {
+                $titles[$row] = $node->title;
+            }
+        }
+        $titles = array_replace($titles, $this->tools->changes['nodetitle'] ?? []);
+        $cards = [];
+        foreach ($titles as $row => $title) {
+            if (trim((string)$title) !== '') {
+                $cards[(int)$row + 1] = get_string(
+                    'cardnumbertitle',
+                    'qtype_timeline',
+                    ['number' => (int)$row + 1, 'title' => trim((string)$title)]
+                );
+            }
+        }
+        $select = $mform->addElement(
+            'select',
+            'bulkcards',
+            get_string('bulkcards', 'qtype_timeline'),
+            $cards,
+            ['size' => min(8, max(3, count($cards)))]
+        );
+        $select->setMultiple(true);
+        $mform->setType('bulkcards', PARAM_INT);
+
+        $mform->addElement('text', 'bulktolerance', get_string('cardtolerance', 'qtype_timeline'), ['size' => 8]);
+        $mform->setType('bulktolerance', PARAM_RAW_TRIMMED);
+        $mform->hideIf('bulktolerance', 'timelinemode', 'eq', mode::CAUSAL);
+        $lanes = [-1 => get_string('bulkkeep', 'qtype_timeline'), 0 => get_string('nolane', 'qtype_timeline')];
+        for ($i = 1; $i <= qtype_timeline::max_lanes(); $i++) {
+            $lanes[$i] = get_string('lanenumber', 'qtype_timeline', $i);
+        }
+        $mform->addElement('select', 'bulklane', get_string('cardlane', 'qtype_timeline'), $lanes);
+        $mform->setType('bulklane', PARAM_INT);
+        $mform->setDefault('bulklane', -1);
+        $mform->hideIf('bulklane', 'timelinemode', 'eq', mode::SCALE);
+        $mform->hideIf('bulklane', 'timelinemode', 'eq', mode::CAUSAL);
+        $mform->addElement('text', 'bulkweight', get_string('cardweight', 'qtype_timeline'), ['size' => 5]);
+        $mform->setType('bulkweight', PARAM_RAW_TRIMMED);
+        $mform->addGroup([
+            $mform->createElement('submit', 'bulkapply', get_string('bulkapply', 'qtype_timeline')),
+            $mform->createElement('submit', 'sortcards', get_string('sortcards', 'qtype_timeline')),
+        ], 'bulkbuttons', '', ' ', false);
     }
 
     /**
@@ -151,6 +364,7 @@ class qtype_timeline_edit_form extends question_edit_form {
         $mform->setExpanded('canvasheader');
         $html = $OUTPUT->render_from_template('qtype_timeline/author_canvas', [
             'uniqid' => html_writer::random_id('qtype_timeline-author'),
+            'contextid' => $this->context->id,
             'maxcards' => qtype_timeline::max_cards(),
             'maxlanes' => qtype_timeline::max_lanes(),
             'editable' => true,
@@ -329,6 +543,22 @@ class qtype_timeline_edit_form extends question_edit_form {
         $mform->addHelpButton('relationtypes', 'relationtypes', 'qtype_timeline');
         $mform->hideIf('relationtypes', 'timelinemode', 'eq', mode::SCALE);
         $mform->hideIf('relationtypes', 'timelinemode', 'eq', mode::SWIMLANE);
+        $this->add_tool_messages($mform, 'edgesheader');
+        $presets = array_keys(label_presets::all());
+        if ($presets) {
+            $mform->addGroup([
+                $mform->createElement(
+                    'select',
+                    'labelpreset',
+                    get_string('labelpreset', 'qtype_timeline'),
+                    array_combine($presets, $presets)
+                ),
+                $mform->createElement('submit', 'applypreset', get_string('applypreset', 'qtype_timeline')),
+            ], 'presetgroup', get_string('labelpreset', 'qtype_timeline'), ' ', false);
+            $mform->addHelpButton('presetgroup', 'labelpreset', 'qtype_timeline');
+            $mform->hideIf('presetgroup', 'timelinemode', 'eq', mode::SCALE);
+            $mform->hideIf('presetgroup', 'timelinemode', 'eq', mode::SWIMLANE);
+        }
 
         $cards = [0 => get_string('choosecard', 'qtype_timeline')];
         for ($i = 1; $i <= qtype_timeline::max_cards(); $i++) {
@@ -510,6 +740,9 @@ class qtype_timeline_edit_form extends question_edit_form {
     #[\Override]
     public function validation($fromform, $files) {
         $errors = parent::validation($fromform, $files);
+        if (trim((string)($fromform['importtable'] ?? '')) !== '') {
+            $errors['importtable'] = get_string('importnotadded', 'qtype_timeline');
+        }
         $mode = mode::clean($fromform['timelinemode'] ?? null);
         $hasaxis = mode::has_axis($mode);
         $type = $fromform['axistype'] ?? axis::TYPE_NUMERIC;
@@ -748,13 +981,7 @@ class qtype_timeline_edit_form extends question_edit_form {
      * @return string
      */
     private function unreachable_error(axis $axis, float $target): string {
-        $nearest = $axis->nearest_reachable($target);
-        return get_string('errorunreachable', 'qtype_timeline', [
-            'nearest' => $axis->format_input($nearest),
-            // Rounded up, so that the suggested tolerance is always enough.
-            'tolerance' => $axis->type === axis::TYPE_DATETIME ? axis::format_interval(ceil(abs($nearest - $target) - 1e-6))
-                : axis::format_number(ceil(abs($nearest - $target) * 1000 - 1e-6) / 1000, 3),
-        ]);
+        return get_string('errorunreachable', 'qtype_timeline', $axis->reachable_hint($target));
     }
 
     /**

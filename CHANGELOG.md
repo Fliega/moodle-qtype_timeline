@@ -2,6 +2,18 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 1.3.0
+
+### Added
+- Samples to start a new question from: history, project plan, pathway and incident log.
+- Cards from a table: paste rows from a spreadsheet or upload a CSV file, check them, then add them as cards. Rows with
+  errors are listed with the reason and are not added.
+- Arrow label presets, set by the administrator, applied with one click.
+- Change the tolerance, lane or weight of several cards at once, and sort cards by position.
+- Try the question as a student on the form, without saving, and see the score per card.
+- Advice while editing: targets outside the axis, targets that cannot be reached, overlapping tolerance windows and
+  arrows that are missing.
+
 ## 1.2.0
 
 ### Added

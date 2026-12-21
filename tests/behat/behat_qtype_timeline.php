@@ -127,4 +127,23 @@ class behat_qtype_timeline extends behat_base {
             })();
             JS);
     }
+
+    /**
+     * Opens the form for a new timeline question in a question category.
+     *
+     * @Given /^I start a new timeline question in the "(?P<category>[^"]*)" question category$/
+     * @param string $category Category name.
+     */
+    public function i_start_a_new_timeline_question(string $category): void {
+        global $DB;
+        $record = $DB->get_record('question_categories', ['name' => $category], '*', MUST_EXIST);
+        $context = context::instance_by_id((int)$record->contextid);
+        $params = ['category' => $record->id, 'qtype' => 'timeline'];
+        if ($context->contextlevel == CONTEXT_MODULE) {
+            $params['cmid'] = $context->instanceid;
+        } else {
+            $params['courseid'] = $context->get_course_context()->instanceid;
+        }
+        $this->execute('behat_general::i_visit', [new moodle_url('/question/bank/editquestion/question.php', $params)]);
+    }
 }

@@ -2,6 +2,13 @@
 
 Notes for administrators and developers upgrading the Timeline question type.
 
+## 1.3.0
+
+- No database changes.
+- New AJAX web services `qtype_timeline_check_draft` and `qtype_timeline_try_draft`. Both read the form data, store
+  nothing and need `moodle/question:add`, `moodle/question:editall` or `moodle/question:editmine` in the context.
+- New setting `qtype_timeline/labelpresets` with one preset per line.
+
 ## 1.2.0
 
 - Adds `targetend` (empty for cards that mark a point) and `endtolerance` to `qtype_timeline_nodes`. Existing cards,

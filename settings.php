@@ -81,4 +81,19 @@ if ($ADMIN->fulltree) {
         PARAM_INT,
         5
     ));
+
+    $settings->add(new admin_setting_heading(
+        'qtype_timeline/authoringheading',
+        new lang_string('settingsauthoring', 'qtype_timeline'),
+        new lang_string('settingsauthoring_desc', 'qtype_timeline')
+    ));
+    $settings->add(new admin_setting_configtextarea(
+        'qtype_timeline/labelpresets',
+        new lang_string('labelpresets', 'qtype_timeline'),
+        new lang_string('labelpresets_desc', 'qtype_timeline'),
+        get_string('labelpresetsdefault', 'qtype_timeline'),
+        PARAM_TEXT,
+        80,
+        6
+    ));
 }

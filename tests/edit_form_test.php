@@ -141,6 +141,7 @@ final class edit_form_test extends \advanced_testcase {
             'end not valid' => ['schedule', ['nodetargetend.1' => 'noon'], 'nodetargetend[1]', 'errorinvalidvalue'],
             'end unreachable' => ['schedule', ['nodetargetend.2' => '13:20'], 'nodetargetend[2]', 'errorunreachable'],
             'end tolerance text' => ['schedule', ['nodeendtolerance.1' => 'soon'], 'nodeendtolerance[1]', 'errornotnegative'],
+            'table not added' => ['scale', ['importtable' => "Card;1800"], 'importtable', 'importnotadded'],
             'end tolerance alone' => ['schedule', ['nodeendtolerance.3' => '5 min'], 'nodetargetend[3]',
                 'errorendtolerancewithoutend'],
         ];

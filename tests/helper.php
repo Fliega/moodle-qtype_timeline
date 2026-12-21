@@ -208,6 +208,41 @@ class qtype_timeline_test_helper extends question_test_helper {
     }
 
     /**
+     * Form data of a sample as the visual editor sends it.
+     *
+     * @param string $which Sample name.
+     * @param array $changes Field => value, or "field.row" => value.
+     * @return string JSON.
+     */
+    public static function form_json(string $which, array $changes = []): string {
+        $data = (array)self::form_data($which);
+        foreach ($changes as $field => $value) {
+            [$name, $row] = explode('.', $field) + [1 => null];
+            if ($row === null) {
+                $data[$name] = $value;
+            } else {
+                $data[$name][$row] = $value;
+            }
+        }
+        $flat = [];
+        foreach ($data as $name => $value) {
+            if (!is_array($value)) {
+                $flat[$name] = (string)$value;
+                continue;
+            }
+            foreach ($value as $row => $item) {
+                if (is_array($item)) {
+                    $flat["{$name}[{$row}][text]"] = (string)($item['text'] ?? '');
+                } else {
+                    $flat["{$name}[{$row}]"] = (string)$item;
+                }
+            }
+        }
+        return json_encode($flat);
+    }
+
+
+    /**
      * Question data in the shape returned by get_question_options(), without a database.
      *
      * @param string $which Sample name.

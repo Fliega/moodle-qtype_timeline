@@ -33,6 +33,8 @@ Everything runs inside the Moodle page, with no external scripts or services, so
 - **Clear review.** Students see which cards are right, how far off the others are and which arrows are missing, on the canvas and as text.
 - **Phones and tablets.** On a narrow screen the axis stands upright and the cards wait in a sheet at the bottom. Tap a card, then tap where it belongs; the page still scrolls normally.
 - **Upright axis.** Long timelines can run from top to bottom, always or only on narrow screens.
+- **Faster authoring.** Start a new question from a sample, paste or upload cards from a spreadsheet, pick a set of arrow labels, change the tolerance or lane of many cards at once and sort cards by position.
+- **Try before saving.** Answer the question as a student right on the form, see the score and what each card earned, and get advice while editing, such as tolerance windows that overlap.
 - **Undo and redo.** For students and authors, with buttons or Ctrl+Z and Ctrl+Shift+Z.
 - **Keyboard and screen readers.** Every action works without a mouse, and changes are announced.
 - **Light and dark mode.** Colours come from the theme.
@@ -90,6 +92,14 @@ Building a causal chain:
 | Penalty per placed distractor | 25% | Default for new questions. |
 | Maximum cards per question | 40 | Between 2 and 100. |
 | Maximum lanes per question | 8 | Between 2 and 12. |
+| Arrow label presets | Biology, law, root cause, project dependencies | One preset per line, as `Name: label \| label`. |
+
+### Cards from a table
+
+Paste rows from a spreadsheet into *Cards from a table*, or upload a CSV file. The first row may name the columns:
+`title`, `position`, `end`, `tolerance`, `lane`, `distractor` and `feedback`; without it the columns are read in that order.
+Commas, semicolons and tabs work as separators. *Check rows* shows what would be added and why a row would be skipped;
+*Add cards* adds the cards after the last filled card.
 
 ## Grading
 
@@ -107,7 +117,7 @@ The position score is the weighted mean of all cards. The arrow score is the F1 
 
 ## Capabilities, web services and privacy
 
-The plugin adds no capabilities and no web services; the question bank permissions of Moodle apply. It stores the last used form defaults of an author as user preferences, which the privacy provider exports. Answers are stored by the question engine of Moodle.
+The plugin adds no capabilities; the question bank permissions of Moodle apply. Two AJAX web services, `qtype_timeline_check_draft` and `qtype_timeline_try_draft`, check and grade the form while it is being edited. They store nothing and require the permission to add or edit questions in the context. It stores the last used form defaults of an author as user preferences, which the privacy provider exports. Answers are stored by the question engine of Moodle.
 
 ## Limitations
 
@@ -117,8 +127,8 @@ The plugin adds no capabilities and no web services; the question bank permissio
 
 ## Roadmap
 
-- Import of cards from a table, and sample questions to start from.
-- More arrow label presets.
+- Card identities that stay stable when cards are reordered.
+- Pluggable scoring rules and per-card statistics.
 - Regrading after cards were added or removed.
 
 ## Contributing and support

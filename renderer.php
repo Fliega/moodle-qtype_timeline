@@ -27,11 +27,11 @@ declare(strict_types=1);
 
 use qtype_timeline\grading\card_result;
 use qtype_timeline\grading\edge_result;
-use qtype_timeline\grading\grade_result;
 use qtype_timeline\local\axis;
 use qtype_timeline\local\card;
 use qtype_timeline\local\mode;
 use qtype_timeline\local\response;
+use qtype_timeline\local\review_data;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -170,85 +170,22 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         response $response,
         question_display_options $options
     ): array {
-        $result = $question->grade_response_object($response);
-        $review = ['cards' => new stdClass(), 'edges' => new stdClass(), 'missed' => []];
-        $cards = [];
-        foreach ($question->cards as $number => $card) {
-            $info = [];
-            $cardresult = $result->axis?->cards[$number] ?? null;
-            $placed = (bool)$response->get_placement($number);
-            $status = $cardresult?->status ?? ($card->isdistractor
-                ? ($placed ? card_result::DISTRACTOR_PLACED : card_result::DISTRACTOR_OK)
-                : ($placed ? 'placed' : card_result::UNPLACED));
-            if ($options->correctness) {
-                $info['status'] = $status;
-                $info['lanecorrect'] = $cardresult?->lanecorrect;
-                $info['statustext'] = $this->status_text($question, $status, $cardresult);
-            }
-            if ($options->rightanswer && $question->axis->has_axis() && !$card->isdistractor && $card->target !== null) {
-                $info['target'] = $question->axis->grading_target($card->target, $card->tolerance);
-                if ($card->is_duration()) {
-                    $info['targetend'] = $question->axis->grading_target($card->targetend, $card->endtolerance);
-                }
-                $info['targetlane'] = mode::has_lanes($question->timelinemode) && $question->lanes ? ($card->lane ?? 1) : null;
-                if ($status !== card_result::CORRECT) {
-                    $info['deltatext'] = $this->delta_text($question, $cardresult);
-                }
-            }
-            if ($options->feedback && $card->feedback !== '') {
-                $info['feedback'] = $this->plain($question->format_text(
-                    $card->feedback,
-                    $card->feedbackformat,
-                    $qa,
-                    'qtype_timeline',
-                    'nodefeedback',
-                    $card->id
-                ));
-            }
-            if ($info) {
-                $cards[$number] = $info;
-            }
-        }
-        $review['cards'] = (object)$cards;
-
-        if ($result->topology) {
-            $links = [];
-            foreach ($question->links as $link) {
-                $links[$link->key()] = $link;
-            }
-            $edges = [];
-            foreach ($result->topology->edges as $edge) {
-                $info = [];
-                if ($options->correctness) {
-                    $info['status'] = $edge->status;
-                    $info['statustext'] = get_string('edgestatus' . $edge->status, 'qtype_timeline');
-                }
-                if ($options->feedback && isset($links[$edge->key()]) && $links[$edge->key()]->feedback !== '') {
-                    $info['feedback'] = format_string(
-                        $links[$edge->key()]->feedback,
-                        true,
-                        ['context' => $options->context, 'escape' => false]
-                    );
-                }
-                $edges[$edge->key()] = $info;
-            }
-            $review['edges'] = (object)$edges;
-            if ($options->rightanswer) {
-                foreach ($result->topology->missed as $link) {
-                    $review['missed'][] = [
-                        'from' => $link->from,
-                        'to' => $link->to,
-                        'label' => format_string($link->label, true, ['context' => $options->context, 'escape' => false]),
-                        'feedback' => $options->feedback ? format_string(
-                            $link->feedback,
-                            true,
-                            ['context' => $options->context, 'escape' => false]
-                        ) : '',
-                    ];
-                }
-            }
-        }
-        return $review;
+        $context = $options->context;
+        return review_data::build(
+            $question,
+            $response,
+            ['correctness' => (bool)$options->correctness, 'rightanswer' => (bool)$options->rightanswer,
+                'feedback' => (bool)$options->feedback],
+            fn(card $card): string => $this->plain($question->format_text(
+                $card->feedback,
+                $card->feedbackformat,
+                $qa,
+                'qtype_timeline',
+                'nodefeedback',
+                $card->id
+            )),
+            fn(string $text): string => format_string($text, true, ['context' => $context, 'escape' => false]),
+        );
     }
 
     /**
@@ -260,11 +197,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
      * @return string
      */
     protected function status_text(qtype_timeline_question $question, string $status, ?card_result $result): string {
-        $text = get_string('status' . $status, 'qtype_timeline');
-        if ($result && $result->lanecorrect === false) {
-            $text .= ' · ' . get_string('statuswronglane', 'qtype_timeline');
-        }
-        return $text;
+        return review_data::status_text($status, $result);
     }
 
     /**
@@ -275,16 +208,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
      * @return string Empty when there is nothing to say.
      */
     protected function delta_text(qtype_timeline_question $question, ?card_result $result): string {
-        if (!$result || $result->delta === null) {
-            return '';
-        }
-        $axis = $question->axis;
-        if ($result->enddelta === null) {
-            return get_string('offby', 'qtype_timeline', $axis->format_delta($result->delta));
-        }
-        $text = fn(float $delta): string => abs($delta) < axis::EPSILON
-            ? get_string('ontarget', 'qtype_timeline') : $axis->format_delta($delta);
-        return get_string('offbyperiod', 'qtype_timeline', ['start' => $text($result->delta), 'end' => $text($result->enddelta)]);
+        return review_data::delta_text($question, $result);
     }
 
     /**

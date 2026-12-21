@@ -1,0 +1,425 @@
+/* Colours come from the theme so the canvas follows light and dark mode. System colours cover themes without them. */
+.qtype_timeline {
+    --qtype_timeline-surface: var(--bs-body-bg, canvas);
+    --qtype_timeline-raised: var(--bs-tertiary-bg, canvas);
+    --qtype_timeline-text: var(--bs-body-color, canvastext);
+    --qtype_timeline-muted: var(--bs-secondary-color, graytext);
+    --qtype_timeline-line: var(--bs-border-color, graytext);
+    --qtype_timeline-accent: var(--bs-link-color, linktext);
+    --qtype_timeline-correct: var(--bs-success, #357a32);
+    --qtype_timeline-partial: var(--bs-warning, #b57614);
+    --qtype_timeline-incorrect: var(--bs-danger, #ca3120);
+    --qtype_timeline-missed: var(--bs-info, #008196);
+
+    color: var(--qtype_timeline-text);
+    position: relative;
+}
+
+.qtype_timeline-nojs .qtype_timeline-toolbar,
+.qtype_timeline-nojs .qtype_timeline-help,
+.qtype_timeline-nojs .qtype_timeline-bankwrap,
+.qtype_timeline-nojs .qtype_timeline-viewport {
+    display: none;
+}
+
+.qtype_timeline-tools:not([hidden]) {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.qtype_timeline-bank {
+    background: var(--qtype_timeline-raised);
+    border: 1px dashed var(--qtype_timeline-line);
+    border-radius: 0.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    min-height: 3.5rem;
+    padding: 0.5rem;
+}
+
+.qtype_timeline-bankempty {
+    align-self: center;
+    color: var(--qtype_timeline-muted);
+}
+
+.qtype_timeline-viewport {
+    background: var(--qtype_timeline-surface);
+    border: 1px solid var(--qtype_timeline-line);
+    border-radius: 0.5rem;
+    max-height: 80vh;
+    overflow: auto;
+}
+
+.qtype_timeline-stage {
+    direction: ltr;
+    min-height: 10rem;
+    position: relative;
+}
+
+.qtype_timeline-back,
+.qtype_timeline-front {
+    display: block;
+    /*rtl:ignore*/
+    left: 0;
+    position: absolute;
+    top: 0;
+}
+
+.qtype_timeline-front {
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Cards. */
+.qtype_timeline-card {
+    background: var(--qtype_timeline-surface);
+    border: 1px solid var(--qtype_timeline-muted);
+    border-radius: 0.375rem;
+    color: var(--qtype_timeline-text);
+    cursor: grab;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    max-width: 11rem;
+    min-width: 5rem;
+    overflow-wrap: anywhere;
+    padding: 0.375rem 0.75rem;
+    position: relative;
+    text-align: center;
+    touch-action: none;
+    unicode-bidi: plaintext;
+    user-select: none;
+}
+
+.qtype_timeline-stage .qtype_timeline-card {
+    position: absolute;
+    width: max-content;
+}
+
+.qtype_timeline-readonly .qtype_timeline-card {
+    cursor: default;
+    touch-action: auto;
+}
+
+.qtype_timeline-card:focus-visible {
+    outline: 3px solid var(--qtype_timeline-accent);
+    outline-offset: 2px;
+    z-index: 2;
+}
+
+.qtype_timeline-cardtitle {
+    font-weight: 600;
+}
+
+.qtype_timeline-cardbody img,
+.qtype_timeline-cardbody video,
+.qtype_timeline-cardbody audio {
+    height: auto;
+    max-height: 7rem;
+    max-width: 100%;
+}
+
+.qtype_timeline-cardbody p {
+    margin: 0;
+}
+
+.qtype_timeline-cardstatus,
+.qtype_timeline-tag {
+    font-size: 0.75rem;
+}
+
+.qtype_timeline-tag {
+    color: var(--qtype_timeline-muted);
+    font-style: italic;
+}
+
+.qtype_timeline-card.qtype_timeline-is-correct {
+    border: 2px solid var(--qtype_timeline-correct);
+}
+
+.qtype_timeline-card.qtype_timeline-is-partial {
+    border: 2px solid var(--qtype_timeline-partial);
+}
+
+.qtype_timeline-card.qtype_timeline-is-incorrect {
+    border: 2px solid var(--qtype_timeline-incorrect);
+}
+
+.qtype_timeline-card.qtype_timeline-ghost {
+    background: transparent;
+    border: 2px dashed var(--qtype_timeline-correct);
+    pointer-events: none;
+}
+
+.qtype_timeline-card.qtype_timeline-source {
+    outline: 3px dashed var(--qtype_timeline-accent);
+    outline-offset: 2px;
+}
+
+.qtype_timeline-connecting .qtype_timeline-card {
+    cursor: crosshair;
+}
+
+.qtype_timeline-dragging {
+    opacity: 0.35;
+}
+
+.qtype_timeline-stage .qtype_timeline-shadow,
+.qtype_timeline-shadow {
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+    position: fixed;
+    z-index: 2000;
+}
+
+/* Ports: a small dot with a target area of 24 by 24 pixels. */
+.qtype_timeline-port {
+    background: transparent;
+    border: 0;
+    height: 24px;
+    padding: 0;
+    position: absolute;
+    top: calc(50% - 12px);
+    width: 24px;
+    z-index: 3;
+}
+
+.qtype_timeline-port::before {
+    background: var(--qtype_timeline-surface);
+    border: 2px solid var(--qtype_timeline-accent);
+    border-radius: 50%;
+    content: "";
+    height: 12px;
+    /*rtl:ignore*/
+    left: 6px;
+    position: absolute;
+    top: 6px;
+    width: 12px;
+}
+
+.qtype_timeline-portout {
+    cursor: crosshair;
+    /*rtl:ignore*/
+    right: -13px;
+}
+
+.qtype_timeline-portout::before {
+    background: var(--qtype_timeline-accent);
+}
+
+.qtype_timeline-portin {
+    /*rtl:ignore*/
+    left: -13px;
+}
+
+/* Axis and lanes. */
+.qtype_timeline-lane {
+    fill: transparent;
+    stroke: var(--qtype_timeline-line);
+}
+
+.qtype_timeline-lanealt {
+    fill: var(--qtype_timeline-raised);
+}
+
+.qtype_timeline-lanelabel {
+    fill: var(--qtype_timeline-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.qtype_timeline-axisline,
+.qtype_timeline-tick {
+    stroke: var(--qtype_timeline-muted);
+}
+
+.qtype_timeline-axisline {
+    stroke-width: 2;
+}
+
+.qtype_timeline-ticklabel {
+    fill: var(--qtype_timeline-text);
+    font-size: 12px;
+}
+
+.qtype_timeline-leader {
+    stroke: var(--qtype_timeline-muted);
+}
+
+.qtype_timeline-pin {
+    fill: var(--qtype_timeline-accent);
+    stroke: var(--qtype_timeline-surface);
+}
+
+.qtype_timeline-leader.qtype_timeline-is-correct {
+    stroke: var(--qtype_timeline-correct);
+}
+
+.qtype_timeline-leader.qtype_timeline-is-partial {
+    stroke: var(--qtype_timeline-partial);
+}
+
+.qtype_timeline-leader.qtype_timeline-is-incorrect {
+    stroke: var(--qtype_timeline-incorrect);
+}
+
+.qtype_timeline-leader.qtype_timeline-is-ghost,
+.qtype_timeline-delta {
+    stroke: var(--qtype_timeline-correct);
+    stroke-dasharray: 4 3;
+}
+
+.qtype_timeline-pin.qtype_timeline-is-correct {
+    fill: var(--qtype_timeline-correct);
+}
+
+.qtype_timeline-pin.qtype_timeline-is-partial {
+    fill: var(--qtype_timeline-partial);
+}
+
+.qtype_timeline-pin.qtype_timeline-is-incorrect {
+    fill: var(--qtype_timeline-incorrect);
+}
+
+.qtype_timeline-pin.qtype_timeline-is-ghost {
+    fill: var(--qtype_timeline-surface);
+    stroke: var(--qtype_timeline-correct);
+    stroke-width: 2;
+}
+
+.qtype_timeline-tolerance {
+    fill: var(--qtype_timeline-correct);
+    opacity: 0.15;
+}
+
+.qtype_timeline-handle {
+    cursor: ew-resize;
+    fill: var(--qtype_timeline-correct);
+    pointer-events: all;
+    stroke: var(--qtype_timeline-surface);
+    touch-action: none;
+}
+
+.qtype_timeline-dropband {
+    fill: var(--qtype_timeline-accent);
+    opacity: 0.08;
+}
+
+.qtype_timeline-dropline {
+    stroke: var(--qtype_timeline-accent);
+    stroke-width: 2;
+}
+
+.qtype_timeline-dropvalue,
+.qtype_timeline-edgelabel {
+    fill: var(--qtype_timeline-text);
+    font-size: 12px;
+    font-weight: 600;
+    paint-order: stroke;
+    stroke: var(--qtype_timeline-surface);
+    stroke-width: 4px;
+}
+
+/* Arrows. */
+.qtype_timeline-edge {
+    color: var(--qtype_timeline-accent);
+    cursor: pointer;
+}
+
+.qtype_timeline-edge.qtype_timeline-is-correct {
+    color: var(--qtype_timeline-correct);
+}
+
+.qtype_timeline-edge.qtype_timeline-is-partial {
+    color: var(--qtype_timeline-partial);
+}
+
+.qtype_timeline-edge.qtype_timeline-is-incorrect {
+    color: var(--qtype_timeline-incorrect);
+}
+
+.qtype_timeline-edge.qtype_timeline-is-missed {
+    color: var(--qtype_timeline-missed);
+}
+
+.qtype_timeline-edgeline {
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 2;
+}
+
+.qtype_timeline-edgehead {
+    fill: currentcolor;
+}
+
+.qtype_timeline-edgehit {
+    fill: none;
+    pointer-events: stroke;
+    stroke: transparent;
+    stroke-width: 16;
+}
+
+.qtype_timeline-is-incorrect .qtype_timeline-edgeline {
+    stroke-dasharray: 7 4;
+}
+
+.qtype_timeline-is-missed .qtype_timeline-edgeline {
+    stroke-dasharray: 2 4;
+}
+
+.qtype_timeline-selected .qtype_timeline-edgeline {
+    stroke-width: 4;
+}
+
+.qtype_timeline-edgerow {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.125rem 0;
+}
+
+.qtype_timeline-edgestatus {
+    color: var(--qtype_timeline-muted);
+    font-size: 0.875rem;
+}
+
+/* Overview strip. */
+.qtype_timeline-minimap:not([hidden]) {
+    background: var(--qtype_timeline-raised);
+    border: 1px solid var(--qtype_timeline-line);
+    border-radius: 0.25rem;
+    cursor: pointer;
+    direction: ltr;
+    display: block;
+    height: 24px;
+    overflow: hidden;
+    position: relative;
+    touch-action: none;
+}
+
+.qtype_timeline-dot {
+    background: var(--qtype_timeline-accent);
+    border-radius: 50%;
+    height: 8px;
+    position: absolute;
+    top: 7px;
+    width: 8px;
+}
+
+.qtype_timeline-window {
+    border: 2px solid var(--qtype_timeline-accent);
+    border-radius: 0.25rem;
+    bottom: 0;
+    position: absolute;
+    top: 0;
+}
+
+@media (max-width: 575.98px) {
+    .qtype_timeline-card {
+        font-size: 0.8125rem;
+        max-width: 8.5rem;
+    }
+}

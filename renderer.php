@@ -399,7 +399,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                     $text .= ' ' . get_string(
                         'withtolerance',
                         'qtype_timeline',
-                        s($question->axis->format_delta($card->tolerance))
+                        s(ltrim($question->axis->format_delta($card->tolerance), '+'))
                     );
                 }
                 if (mode::has_lanes($question->timelinemode) && $card->lane && isset($question->lanes[$card->lane])) {

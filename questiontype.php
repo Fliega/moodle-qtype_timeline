@@ -31,6 +31,7 @@ use qtype_timeline\local\card;
 use qtype_timeline\local\grading_config;
 use qtype_timeline\local\link;
 use qtype_timeline\local\mode;
+use qtype_timeline\local\numbering;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -361,6 +362,7 @@ class qtype_timeline extends question_type {
         $question->options->lanes = $DB->get_records('qtype_timeline_lanes', ['questionid' => $question->id], 'sortorder, id');
         $question->options->nodes = $DB->get_records('qtype_timeline_nodes', ['questionid' => $question->id], 'sortorder, id');
         $question->options->edges = $DB->get_records('qtype_timeline_edges', ['questionid' => $question->id], 'id');
+        numbering::apply($question->options);
         return true;
     }
 

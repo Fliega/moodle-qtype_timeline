@@ -23,7 +23,7 @@ namespace qtype_timeline\local;
  *
  * All positions are stored as plain numbers. Date axes use decimal years
  * (1789.5 is the start of July 1789), so tolerances and offsets read
- * naturally as years. The JavaScript in amd/src/canvas_engine.js mirrors the
+ * naturally as years. The JavaScript in amd/src/axis.js mirrors the
  * parsing and formatting rules of this class; keep both in sync.
  *
  * @package    qtype_timeline

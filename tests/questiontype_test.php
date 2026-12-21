@@ -116,6 +116,83 @@ final class questiontype_test extends \advanced_testcase {
     }
 
     /**
+     * Exports questions as Moodle XML.
+     *
+     * @param int[] $ids Question ids.
+     * @return string
+     */
+    private function export(array $ids): string {
+        $format = new \qformat_xml();
+        $xml = '';
+        foreach ($ids as $id) {
+            $data = \question_bank::load_question_data($id);
+            $data->contextid = \context::instance_by_id($data->contextid)->id;
+            $xml .= $format->writequestion($data);
+        }
+        return '<?xml version="1.0" encoding="UTF-8"?><quiz>' . $xml . '</quiz>';
+    }
+
+    /**
+     * XML export and import keeps every sample, including files, weights and special characters.
+     */
+    public function test_xml_round_trip(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/question/format/xml/format.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+            $saved = $this->create($which);
+            $nodes = array_values($DB->get_records('qtype_timeline_nodes', ['questionid' => $saved->id], 'sortorder'));
+            $DB->update_record('qtype_timeline_nodes', (object)[
+                'id' => $nodes[0]->id, 'title' => 'Start <1> & "more" äöü', 'weight' => 2.5,
+                'content' => '<p>See <img src="@@PLUGINFILE@@/map.txt" alt=""> &amp; $$x^2$$</p>',
+            ]);
+            $contextid = (int)$DB->get_field('question_categories', 'contextid', ['id' => $saved->category]);
+            get_file_storage()->create_file_from_string([
+                'contextid' => $contextid, 'component' => 'qtype_timeline', 'filearea' => 'nodecontent',
+                'itemid' => $nodes[0]->id, 'filepath' => '/', 'filename' => 'map.txt',
+            ], 'map data');
+            \question_bank::notify_question_edited($saved->id);
+            $xml = $this->export([(int)$saved->id]);
+
+            $category = $this->getDataGenerator()->get_plugin_generator('core_question')->create_question_category();
+            $format = new \qformat_xml();
+            $file = make_request_directory() . '/questions.xml';
+            file_put_contents($file, $xml);
+            $format->setCategory($category);
+            $format->setContexts([\context::instance_by_id($category->contextid)]);
+            $format->setCourse(get_site());
+            $format->setFilename($file);
+            $format->setMatchgrades('error');
+            $format->setCatfromfile(false);
+            $format->setContextfromfile(false);
+            $format->setStoponerror(true);
+            ob_start();
+            $this->assertTrue($format->importpreprocess());
+            $this->assertTrue($format->importprocess());
+            $this->assertTrue($format->importpostprocess());
+            ob_end_clean();
+            $newid = (int)reset($format->questionids);
+            $this->assertNotSame((int)$saved->id, $newid);
+
+            // The second export equals the first apart from the question number comment.
+            $strip = fn(string $text): string => preg_replace('/<!--.*?-->/s', '', $text);
+            $this->assertSame($strip($xml), $strip($this->export([$newid])), $which);
+            $this->assertStringContainsString('map.txt', $xml);
+            $newnode = $DB->get_field('qtype_timeline_nodes', 'id', ['questionid' => $newid, 'sortorder' => 1]);
+            $newfile = get_file_storage()->get_file(
+                (int)$category->contextid,
+                'qtype_timeline',
+                'nodecontent',
+                (int)$newnode,
+                '/',
+                'map.txt'
+            );
+            $this->assertSame('map data', $newfile->get_content());
+        }
+    }
+
+    /**
      * Statistics parts match classify_response().
      */
     public function test_possible_responses(): void {

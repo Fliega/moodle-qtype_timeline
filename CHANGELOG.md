@@ -2,7 +2,21 @@
 
 All notable changes to the Timeline question type are listed here.
 
-## 0.1.0 - 2026-12-20
+## 1.0.0
+
+### Added
+- Interactive canvas for students: drag and drop, zoom, pan and overview strip, cards that stack instead of overlapping,
+  arrows drawn with two clicks, and full keyboard control with screen reader announcements.
+- Visual editor on the question form: drag cards to set targets, drag handles to set tolerances, draw the expected arrows.
+  The canvas and the form fields always show the same data.
+- Review overlay with coloured pins, outlines at the right position, distances and missing arrows. All of it is also
+  available as text.
+- Light and dark mode, using the colours of the theme.
+- Backup, restore and duplication of questions with their swimlanes, cards, arrows and files. Identical questions of a shared
+  question bank are reused on restore.
+- Tests for attempts, form validation, Moodle XML import and export, and Behat features for authors and students.
+
+## 0.1.0
 
 ### Added
 - Database schema for options, swimlanes, event cards and expected arrows, with a first upgrade step that renames

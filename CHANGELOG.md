@@ -2,6 +2,13 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## Unreleased
+
+### Added
+- Backup, restore and duplication of questions with their swimlanes, cards, arrows and files. Identical questions of a shared
+  question bank are reused on restore.
+- Round-trip tests for Moodle XML import and export.
+
 ## 0.1.0 - 2026-12-20
 
 ### Added

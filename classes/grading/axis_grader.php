@@ -24,7 +24,7 @@ use qtype_timeline\local\grading_config;
 use qtype_timeline\local\response;
 
 /**
- * Scores the placement of cards on the axis.
+ * The standard axis strategy: tolerance window, falloff, order fallback and lanes.
  *
  * For each non-distractor card: full credit inside the tolerance window,
  * linear decay to zero over the falloff margin outside it, an optional
@@ -41,23 +41,9 @@ use qtype_timeline\local\response;
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-final class axis_grader {
-    /**
-     * Constructor.
-     *
-     * @param axis $axis Axis of the question.
-     * @param grading_config $config Grading rules.
-     * @param bool $uselanes Whether lanes are graded (swimlane mode, or hybrid mode with lanes).
-     */
-    public function __construct(
-        /** @var axis Axis of the question. */
-        private readonly axis $axis,
-        /** @var grading_config Grading rules. */
-        private readonly grading_config $config,
-        /** @var bool Whether lanes are graded (swimlane mode, or hybrid mode with lanes). */
-        private readonly bool $uselanes,
-    ) {
-    }
+final class axis_grader extends axis_strategy {
+    /** @var array<int, true> Cards placed in the right order relative to their neighbours. */
+    private array $ordered = [];
 
     /**
      * Position score of a single placement, before order fallback and lanes.
@@ -104,91 +90,46 @@ final class axis_grader {
      *
      * @param card $card Card with a target.
      * @param array $place Placement from the response.
-     * @return array{0: float, 1: float, 2: ?float} Score, start delta and end delta (null for point cards).
+     * @return float From 0 to 1.
      */
-    private function score_place(card $card, array $place): array {
+    private function score_place(card $card, array $place): float {
         // With snapping, a card may not be able to reach its target: grade against the nearest place it can reach.
         $target = $this->axis->grading_target($card->target, $card->tolerance);
         $start = self::position_score($place['x'], $target, $card->tolerance, $this->config->falloff);
-        $delta = round($place['x'] - $target, 6);
         if (!$card->is_duration()) {
-            return [$start, $delta, null];
+            return $start;
         }
         $targetend = $this->axis->grading_target($card->targetend, $card->endtolerance);
         $x2 = $place['x2'] ?? $place['x'];
         $end = self::position_score($x2, $targetend, $card->endtolerance, $this->config->falloff);
-        $enddelta = round($x2 - $targetend, 6);
         if ($start >= 1.0 && $end >= 1.0) {
-            return [1.0, $delta, $enddelta];
+            return 1.0;
         }
         if ($this->config->intervalscoring === grading_config::INTERVAL_OVERLAP) {
-            return [self::overlap_score($place['x'], $x2, $target, $targetend), $delta, $enddelta];
+            return self::overlap_score($place['x'], $x2, $target, $targetend);
         }
-        return [($start + $end) / 2, $delta, $enddelta];
+        return ($start + $end) / 2;
     }
 
-    /**
-     * Grades all cards.
-     *
-     * @param card[] $cards Cards keyed by number.
-     * @param response $response Student response.
-     * @return axis_result
-     */
-    public function grade(array $cards, response $response): axis_result {
-        $ordered = $this->ordered_cards($cards, $response);
-        $results = [];
-        $weighted = 0.0;
-        $totalweight = 0.0;
-        $count = 0;
-        $sum = 0.0;
-        $placeddistractors = 0;
+    #[\Override]
+    protected function prepare(array $cards, response $response): void {
+        $this->ordered = $this->ordered_cards($cards, $response);
+    }
 
-        foreach ($cards as $card) {
-            $place = $response->get_placement($card->number);
-            if ($card->isdistractor) {
-                if ($place) {
-                    $placeddistractors++;
-                    $results[$card->number] = new card_result($card->number, card_result::DISTRACTOR_PLACED, 0.0);
-                } else {
-                    $results[$card->number] = new card_result($card->number, card_result::DISTRACTOR_OK, 1.0);
-                }
-                continue;
-            }
-            if ($card->target === null) {
-                // Not gradable on the axis (should not happen once the form validated the card).
-                continue;
-            }
-            if (!$place) {
-                $result = new card_result($card->number, card_result::UNPLACED, 0.0);
-            } else {
-                [$pos, $delta, $enddelta] = $this->score_place($card, $place);
-                $status = $pos >= 1.0 ? card_result::CORRECT : ($pos > 0 ? card_result::NEAR : card_result::INCORRECT);
-                if ($pos < $this->config->ordercredit && $this->config->orderfallback && isset($ordered[$card->number])) {
-                    $pos = $this->config->ordercredit;
-                    $status = card_result::ORDERED;
-                }
-                $lanecorrect = null;
-                if ($this->uselanes && $card->lane !== null) {
-                    $lanecorrect = ($place['lane'] ?? null) === $card->lane;
-                    if (!$lanecorrect) {
-                        $pos *= $this->config->lanemultiplier;
-                    }
-                }
-                $result = new card_result($card->number, $status, $pos, $delta, $lanecorrect, $enddelta);
-            }
-            $results[$card->number] = $result;
-            $weighted += $card->weight * $result->score;
-            $totalweight += $card->weight;
-            $sum += $result->score;
-            $count++;
+    #[\Override]
+    protected function score_card(card $card, array $place): card_result {
+        $pos = $this->score_place($card, $place);
+        [$delta, $enddelta] = $this->deltas($card, $place);
+        $status = $pos >= 1.0 ? card_result::CORRECT : ($pos > 0 ? card_result::NEAR : card_result::INCORRECT);
+        if ($pos < $this->config->ordercredit && $this->config->orderfallback && isset($this->ordered[$card->number])) {
+            $pos = $this->config->ordercredit;
+            $status = card_result::ORDERED;
         }
-
-        if ($totalweight > 0) {
-            $score = $weighted / $totalweight;
-        } else {
-            $score = $count ? $sum / $count : 0.0;
+        $lanecorrect = $this->lane_correct($card, $place);
+        if ($lanecorrect === false) {
+            $pos *= $this->config->lanemultiplier;
         }
-        return new axis_result($score, $results, $placeddistractors);
+        return new card_result($card->number, $status, $pos, $delta, $lanecorrect, $enddelta);
     }
 
     /**
@@ -199,7 +140,7 @@ final class axis_grader {
      * neighbour sits on the correct side of it. Neighbours with the same
      * target may be in either order.
      *
-     * @param card[] $cards Cards.
+     * @param card[] $cards Cards with a target, distractors left out.
      * @param response $response Response.
      * @return array<int, true> Card numbers that are in order.
      */
@@ -207,7 +148,7 @@ final class axis_grader {
         if (!$this->config->orderfallback) {
             return [];
         }
-        $sequence = array_values(array_filter($cards, fn(card $c) => !$c->isdistractor && $c->target !== null));
+        $sequence = array_values($cards);
         usort($sequence, fn(card $a, card $b) => [$a->target, $a->number] <=> [$b->target, $b->number]);
         $ordered = [];
         foreach ($sequence as $index => $card) {

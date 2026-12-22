@@ -105,7 +105,7 @@ Feature: Authoring tools on the timeline question form
     Then I should see "Worth a look:"
     And I should see "overlaps with that of Card 3 (Congress of Vienna)"
     And I set the field "id_nodetarget_2" to "1815"
-    And I should not see "Worth a look:"
+    And I wait until "Worth a look:" "text" does not exist
     And I press "Try it as a student"
     And the timeline card "Declaration of Independence" should be described as "not placed"
     And I press "enter,left*11,right*4,shift+left*4" on the timeline card "Declaration of Independence"

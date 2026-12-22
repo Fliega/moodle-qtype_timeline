@@ -153,9 +153,12 @@ final class question_test extends \advanced_testcase {
         // Shortcut with transitive credit enabled in the sample.
         $result = $causal->grade_response_object($causal->parse_response($this->answer($places, [[1, 3, 0]])));
         $this->assertSame('transitive', $result->topology->edges[0]->status);
-        $classified = $causal->classify_response($this->answer($places, [[1, 2, 0]]));
-        $this->assertArrayHasKey(0, $classified);
+        $classified = $causal->classify_response($this->answer($places, [[1, 2, 0], [3, 2, -1], [1, 4, -1]]));
         $this->assertSame('placed', $classified[1]->responseclassid);
+        $this->assertSame('distractorok', $classified[5]->responseclassid);
+        $this->assertSame(['drawn', 'reversed', 'missing', 'some'], [$classified['arrow1']->responseclassid,
+            $classified['arrow2']->responseclassid, $classified['arrow3']->responseclassid,
+            $classified['extraarrows']->responseclassid]);
 
         $hybrid = \qtype_timeline_test_helper::make('hybrid');
         $positions = [1 => ['x' => 1], 2 => ['x' => 10], 3 => ['x' => 18], 4 => ['x' => 25]];
@@ -183,6 +186,61 @@ final class question_test extends \advanced_testcase {
         $this->assertNull($question->validate_can_regrade_with_other_version($other));
         $this->assertNotNull($question->validate_can_regrade_with_other_version(\qtype_timeline_test_helper::make('causal')));
         $this->assertInstanceOf(response::class, $question->parse_response([]));
+    }
+
+    /**
+     * Regrading after cards were added, removed and reordered maps old responses by card key.
+     */
+    public function test_regrade_with_changed_cards(): void {
+        $this->resetAfterTest();
+        $v1 = \qtype_timeline_test_helper::make_scale_version(['1', '2', '3', '4']);
+        // Version 2 drops the Bastille, adds the Louisiana Purchase as card 2 and keeps the rest.
+        $v2 = \qtype_timeline_test_helper::make_scale_version(['1', 'knew', '3', '4']);
+        $this->assertNull($v2->validate_can_regrade_with_other_version($v1));
+        $this->assertNotNull($v2->validate_can_regrade_with_other_version(\qtype_timeline_test_helper::make('causal')));
+
+        $first = new \question_attempt_step(['_order' => '4,2,3,1']);
+        $data = $v2->update_attempt_state_data_for_new_version($first, $v1);
+        $this->assertSame('4,3,1', $data['_order']);
+        $maps = json_decode($data['_cardmap'], true);
+        $this->assertSame(['1' => 1, '3' => 3, '4' => 4], $maps['']);
+        $this->assertSame($maps[''], $maps[$v1->get_numbering()]);
+        $v2->apply_attempt_state(new \question_attempt_step($data));
+        $this->assertSame([4, 3, 1, 2], $v2->get_card_order());
+
+        // A response saved with version 1 (Bastille as card 2) loses the Bastille; the new card starts in the bank.
+        $old = $this->answer([1 => ['x' => 1776], 2 => ['x' => 1789], 3 => ['x' => 1815]]);
+        $parsed = $v2->parse_response($old);
+        $this->assertSame([1, 3], array_keys($parsed->get_placements()));
+        [$fraction] = $v2->grade_response($old);
+        $this->assertEqualsWithDelta(2 / 3, $fraction, 1e-7);
+        $this->assertSame($parsed->to_json(), $v2->parse_response($old + ['numbering' => $v1->get_numbering()])->to_json());
+        // A response saved after the regrade carries the current numbering and is not mapped again.
+        $new = $this->answer([1 => ['x' => 1776], 2 => ['x' => 1803], 3 => ['x' => 1815]]) + ['numbering' => $v2->get_numbering()];
+        [$fraction] = $v2->grade_response($new);
+        $this->assertEqualsWithDelta(1.0, $fraction, 1e-7);
+        $this->assertSame($v2->get_numbering(), $v2->get_correct_response()['numbering']);
+        [$fraction] = $v2->grade_response($v2->get_correct_response());
+        $this->assertEqualsWithDelta(1.0, $fraction, 1e-7);
+
+        // Regrading again with version 3 (cards reordered) composes the maps.
+        $v3 = \qtype_timeline_test_helper::make_scale_version(['3', '1', '4', 'knew']);
+        $data3 = $v3->update_attempt_state_data_for_new_version(new \question_attempt_step($data), $v2);
+        $v3->apply_attempt_state(new \question_attempt_step($data3));
+        $maps = json_decode($data3['_cardmap'], true);
+        $this->assertSame(['1' => 2, '3' => 1, '4' => 3], $maps['']);
+        $this->assertSame(['1' => 2, '2' => 4, '3' => 1, '4' => 3], $maps[$v2->get_numbering()]);
+        $this->assertSame('3,1,2', $data3['_order']);
+        $places = json_decode($v3->parse_response($old)->to_json(), true)['p'];
+        $this->assertSame([1 => ['x' => 1815.0], 2 => ['x' => 1776.0]], $places);
+        [$fraction] = $v3->grade_response($new);
+        $this->assertEqualsWithDelta(1.0, $fraction, 1e-7);
+
+        // Nothing moved: no map is stored.
+        $same = \qtype_timeline_test_helper::make_scale_version(['1', '2', '3', '4']);
+        $data = $same->update_attempt_state_data_for_new_version($first, $v1);
+        $this->assertArrayNotHasKey('_cardmap', $data);
+        $this->assertSame('4,2,3,1', $data['_order']);
     }
 
     /**

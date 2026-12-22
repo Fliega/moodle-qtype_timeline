@@ -58,7 +58,8 @@ final class draft_test extends \advanced_testcase {
             $this->assertEquals($saved->gradingconfig, $question->gradingconfig, $which);
             [$fraction] = $question->grade_response($question->get_correct_response());
             $this->assertEqualsWithDelta(1.0, $fraction, 1e-9, $which);
-            $this->assertSame($saved->get_correct_response(), $question->get_correct_response(), $which);
+            // New cards of a draft get new keys, so only the answers are the same, not the numbering.
+            $this->assertSame($saved->get_correct_response()['answer'], $question->get_correct_response()['answer'], $which);
         }
     }
 

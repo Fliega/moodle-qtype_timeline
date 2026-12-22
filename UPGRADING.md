@@ -2,6 +2,22 @@
 
 Notes for administrators and developers upgrading the Timeline question type.
 
+## 2.0.0
+
+- Adds `cardkey` (char 16, not null) to `qtype_timeline_nodes`. The upgrade fills it with the card number; new cards get
+  a random key. Backups and XML files without keys are keyed by card number on restore and by new keys on import.
+- Responses gain the field `numbering`, the signature of the card numbering they were saved with. Responses without it
+  stay valid.
+- Regrading with a version whose cards changed writes `_cardmap` into the first step: per numbering signature, the map
+  from old to current card numbers. Parsing a response applies the map unless the response carries the current
+  signature.
+- `gradingconfig` gains `axisscoring` (`standard`, `allornothing`, `rank`) and `graphscoring` (`standard`, `exact`).
+  Missing keys mean `standard`; unknown names are kept and graded as `standard`.
+- Scoring is pluggable inside the plugin: `\qtype_timeline\grading\axis_scoring` and `graph_scoring`, registered in
+  `\qtype_timeline\grading\scoring`. `axis_grader` now extends `axis_strategy`.
+- Statistics parts: cards keep their number as part id; arrows use `arrow1`, `arrow2` and so on, plus `extraarrows`. The
+  former part `0` for all arrows is gone, so statistics computed before the upgrade should be recalculated.
+
 ## 1.3.0
 
 - No database changes.

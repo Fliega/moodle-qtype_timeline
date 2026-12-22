@@ -2,6 +2,22 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 2.0.0
+
+### Added
+- Cards keep a stable key across question versions, backup, restore and Moodle XML. Existing cards are keyed by their
+  number.
+- Attempts can be regraded with a version whose cards were added, removed or reordered. Answers follow their cards by
+  key; only a change of mode still blocks regrading.
+- Scoring methods per question: for positions the standard rules, all or nothing per card, or order only (rank
+  correlation); for arrows precision and recall, or exact match only. Questions that name a method this site does not
+  have are graded with the standard one, and teachers see a notice.
+- Quiz statistics tell too early from too late, out of order and wrong lane, and list every expected arrow as its own
+  part (drawn, wrong label, reversed, missing), plus a part for unexpected arrows.
+
+### Changed
+- The single statistics part for all arrows is replaced by one part per arrow.
+
 ## 1.3.0
 
 ### Added

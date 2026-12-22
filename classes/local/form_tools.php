@@ -42,7 +42,7 @@ final class form_tools {
     /** @var array Values of an empty card row. */
     private const EMPTY_CARD = ['nodetitle' => '', 'nodedistractor' => 0, 'nodetarget' => '', 'nodetolerance' => '0',
         'nodetargetend' => '', 'nodeendtolerance' => '', 'nodelane' => 0, 'nodeweight' => '1', 'nodelayoutx' => '',
-        'nodelayouty' => ''];
+        'nodelayouty' => '', 'nodekey' => ''];
 
     /** @var string[] Editor fields of a card row. */
     private const CARD_EDITORS = ['nodecontent', 'nodefeedback'];
@@ -123,6 +123,7 @@ final class form_tools {
                 'nodeweight' => '1',
                 'nodelayoutx' => '',
                 'nodelayouty' => '',
+                'nodekey' => '',
                 'nodecontent' => ['text' => '', 'format' => FORMAT_HTML],
                 'nodefeedback' => ['text' => $card['feedback'] === '' ? '' : '<p>' . s($card['feedback']) . '</p>',
                     'format' => FORMAT_HTML],

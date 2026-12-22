@@ -25,6 +25,7 @@
 
 declare(strict_types=1);
 
+use qtype_timeline\grading\scoring;
 use qtype_timeline\local\axis;
 use qtype_timeline\local\form_tools;
 use qtype_timeline\local\grading_config;
@@ -67,7 +68,7 @@ class qtype_timeline_edit_form extends question_edit_form {
     private const TOOL_FIELDS = ['name', 'questiontext', 'axisweightpercent', 'relationtypes', 'importtable', 'starter',
         'labelpreset', 'bulkcards', 'bulktolerance', 'bulklane', 'bulkweight', 'lanelabel', 'lanecolor', 'nodetitle',
         'nodecontent', 'nodedistractor', 'nodetarget', 'nodetolerance', 'nodetargetend', 'nodeendtolerance', 'nodelane',
-        'nodeweight', 'nodelayoutx', 'nodelayouty', 'nodefeedback', 'edgefrom', 'edgeto', 'edgelabel', 'edgeweight',
+        'nodeweight', 'nodelayoutx', 'nodelayouty', 'nodekey', 'nodefeedback', 'edgefrom', 'edgeto', 'edgelabel', 'edgeweight',
         'edgefeedback'];
 
     /** @var form_tools|null Result of the authoring tool whose button was pressed. */
@@ -465,6 +466,7 @@ class qtype_timeline_edit_form extends question_edit_form {
             $mform->createElement('text', 'nodeweight', get_string('cardweight', 'qtype_timeline'), ['size' => 5]),
             $mform->createElement('hidden', 'nodelayoutx', ''),
             $mform->createElement('hidden', 'nodelayouty', ''),
+            $mform->createElement('hidden', 'nodekey', ''),
             $mform->createElement(
                 'editor',
                 'nodefeedback',
@@ -490,6 +492,7 @@ class qtype_timeline_edit_form extends question_edit_form {
                 'helpbutton' => ['cardweight', 'qtype_timeline'], 'hideif' => ['nodedistractor', 'checked']],
             'nodelayoutx' => ['type' => PARAM_RAW_TRIMMED],
             'nodelayouty' => ['type' => PARAM_RAW_TRIMMED],
+            'nodekey' => ['type' => PARAM_ALPHANUM],
             'nodefeedback' => ['type' => PARAM_RAW],
         ];
         $count = max(self::START_CARDS, count($this->question->options->nodes ?? []));
@@ -649,6 +652,8 @@ class qtype_timeline_edit_form extends question_edit_form {
         $mform->addHelpButton('intervalscoring', 'intervalscoring', 'qtype_timeline');
         $mform->hideIf('intervalscoring', 'timelinemode', 'eq', mode::CAUSAL);
 
+        $this->add_scoring_fields($mform);
+
         $mform->addElement('select', 'lanemultiplier', get_string('lanemultiplier', 'qtype_timeline'), $fractions);
         $mform->setDefault('lanemultiplier', (string)$defaults->lanemultiplier);
         $mform->addHelpButton('lanemultiplier', 'lanemultiplier', 'qtype_timeline');
@@ -679,6 +684,40 @@ class qtype_timeline_edit_form extends question_edit_form {
         $mform->addElement('select', 'distractorpenalty', get_string('distractorpenalty', 'qtype_timeline'), $fractions);
         $mform->setDefault('distractorpenalty', (string)$defaults->distractorpenalty);
         $mform->addHelpButton('distractorpenalty', 'distractorpenalty', 'qtype_timeline');
+    }
+
+    /**
+     * Scoring strategy choices, with a notice when the saved question names a strategy this site does not know.
+     *
+     * @param MoodleQuickForm $mform Form.
+     */
+    protected function add_scoring_fields(MoodleQuickForm $mform): void {
+        global $OUTPUT;
+        $stored = grading_config::from_json($this->question->options->gradingconfig ?? null);
+        $unknown = scoring::unknown($stored, mode::clean($this->question->options->timelinemode ?? null));
+        if ($unknown && !empty($this->question->id)) {
+            $mform->addElement('static', 'unknownscoring', '', $OUTPUT->notification(
+                get_string('unknownscoringform', 'qtype_timeline', implode(', ', array_map('s', $unknown))),
+                'warning',
+                false
+            ));
+        }
+        $axisnames = [];
+        foreach (scoring::axis_names() as $name) {
+            $axisnames[$name] = get_string('axisscoring' . $name, 'qtype_timeline');
+        }
+        $mform->addElement('select', 'axisscoring', get_string('axisscoring', 'qtype_timeline'), $axisnames);
+        $mform->addHelpButton('axisscoring', 'axisscoring', 'qtype_timeline');
+        $mform->hideIf('axisscoring', 'timelinemode', 'eq', mode::CAUSAL);
+
+        $graphnames = [];
+        foreach (scoring::graph_names() as $name) {
+            $graphnames[$name] = get_string('graphscoring' . $name, 'qtype_timeline');
+        }
+        $mform->addElement('select', 'graphscoring', get_string('graphscoring', 'qtype_timeline'), $graphnames);
+        $mform->addHelpButton('graphscoring', 'graphscoring', 'qtype_timeline');
+        $mform->hideIf('graphscoring', 'timelinemode', 'eq', mode::SCALE);
+        $mform->hideIf('graphscoring', 'timelinemode', 'eq', mode::SWIMLANE);
     }
 
     /**

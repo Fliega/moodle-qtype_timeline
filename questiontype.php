@@ -25,9 +25,10 @@
 
 declare(strict_types=1);
 
-use qtype_timeline\grading\card_result;
+use qtype_timeline\grading\response_classes;
 use qtype_timeline\local\axis;
 use qtype_timeline\local\card;
+use qtype_timeline\local\card_keys;
 use qtype_timeline\local\form_records;
 use qtype_timeline\local\grading_config;
 use qtype_timeline\local\link;
@@ -66,10 +67,11 @@ class qtype_timeline extends question_type {
 
     /** @var string[] Grading rule fields on the form, stored in the gradingconfig JSON. */
     public const GRADING_FIELDS = ['falloff', 'lanemultiplier', 'orderfallback', 'ordercredit',
-        'labelmultiplier', 'transitive', 'transitivecredit', 'distractorpenalty', 'intervalscoring'];
+        'labelmultiplier', 'transitive', 'transitivecredit', 'distractorpenalty', 'intervalscoring', 'axisscoring',
+        'graphscoring'];
 
     /** @var string[] Card fields in Moodle XML, each read from and written to the form field "node" + name. */
-    public const XML_CARD_FIELDS = ['distractor', 'target', 'tolerance', 'targetend', 'endtolerance', 'lane', 'weight',
+    public const XML_CARD_FIELDS = ['key', 'distractor', 'target', 'tolerance', 'targetend', 'endtolerance', 'lane', 'weight',
         'layoutx', 'layouty'];
 
     /** @var string[] Axis types an author can choose. */
@@ -225,7 +227,8 @@ class qtype_timeline extends question_type {
         $oldnodes = array_values($DB->get_records('qtype_timeline_nodes', ['questionid' => $questionid], 'sortorder, id'));
         $nodeids = [];
         foreach ($nodes as $row => $values) {
-            $node = array_shift($oldnodes) ?: (object)['questionid' => $questionid, 'title' => $values->title];
+            $node = array_shift($oldnodes)
+                ?: (object)['questionid' => $questionid, 'title' => $values->title, 'cardkey' => $values->cardkey];
             if (empty($node->id)) {
                 $node->id = $DB->insert_record('qtype_timeline_nodes', $node);
             }
@@ -435,29 +438,31 @@ class qtype_timeline extends question_type {
     #[\Override]
     public function get_possible_responses($questiondata) {
         $question = $this->make_question($questiondata);
+        $hasaxis = mode::has_axis($question->timelinemode);
         $parts = [];
         foreach ($question->cards as $number => $card) {
-            if ($card->isdistractor) {
-                $statuses = [card_result::DISTRACTOR_OK => 1.0, card_result::DISTRACTOR_PLACED => 0.0];
-            } else if (mode::has_axis($question->timelinemode)) {
-                $statuses = [card_result::CORRECT => 1.0, card_result::NEAR => 0.5, card_result::ORDERED => 0.4,
-                    card_result::INCORRECT => 0.0, card_result::UNPLACED => 0.0];
-            } else {
-                $statuses = ['placed' => 1.0, card_result::UNPLACED => 0.0];
-            }
             $parts[$number] = [];
-            foreach ($statuses as $status => $fraction) {
-                $parts[$number][$status] = new question_possible_response(
-                    format_string($card->title) . ': ' . get_string('status' . $status, 'qtype_timeline'),
+            foreach (response_classes::card_classes($card, $hasaxis) as $class => $fraction) {
+                $parts[$number][$class] = new question_possible_response(
+                    format_string($card->title) . ': ' . get_string('class' . $class, 'qtype_timeline'),
                     $fraction
                 );
             }
         }
         if (mode::has_edges($question->timelinemode)) {
-            $parts[0] = [];
-            foreach (['all' => 1.0, 'most' => 0.75, 'some' => 0.25, 'none' => 0.0] as $bucket => $fraction) {
-                $parts[0][$bucket] = new question_possible_response(
-                    get_string('connections' . $bucket, 'qtype_timeline'),
+            foreach (array_values($question->links) as $index => $link) {
+                $arrow = $question->describe_edge($link->from, $link->to, $link->label);
+                $part = response_classes::arrow_part($index);
+                foreach (response_classes::arrow_classes() as $class => $fraction) {
+                    $parts[$part][$class] = new question_possible_response(
+                        $arrow . ': ' . get_string('classarrow' . $class, 'qtype_timeline'),
+                        $fraction
+                    );
+                }
+            }
+            foreach (response_classes::extra_classes() as $class => $fraction) {
+                $parts[response_classes::EXTRA_PART][$class] = new question_possible_response(
+                    get_string('classextra' . $class, 'qtype_timeline'),
                     $fraction
                 );
             }
@@ -500,6 +505,7 @@ class qtype_timeline extends question_type {
             $data->nodelayouty[$row] = $node->layouty === null || $node->layouty === '' ? ''
                 : axis::format_number((float)$node->layouty, 5);
             $data->nodefeedback[$row] = ['text' => (string)($node->feedback ?? ''), 'format' => (int)$node->feedbackformat];
+            $data->nodekey[$row] = card_keys::clean($node->cardkey ?? '') ?: (string)($row + 1);
             $data->nodeid[$row] = (int)$node->id;
             $noderows[(int)$node->id] = $row + 1;
         }

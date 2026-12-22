@@ -61,6 +61,14 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         if ($question->incompatible) {
             return $output . $this->output->notification(get_string('incompatibledata', 'qtype_timeline'), 'warning', false);
         }
+        $unknown = $question->get_unknown_scoring();
+        if ($unknown && $this->can_edit($question)) {
+            $output .= $this->output->notification(
+                get_string('unknownscoring', 'qtype_timeline', implode(', ', array_map('s', $unknown))),
+                'warning',
+                false
+            );
+        }
 
         $response = $question->parse_response($qa->get_last_qt_data());
         $uniqid = 'qtype_timeline-' . preg_replace('/[^a-z0-9_-]/i', '_', $qa->get_qt_field_name('answer'));
@@ -78,6 +86,11 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             'summary' => $question->summarise_response_object($response) ?? get_string('noresponse', 'qtype_timeline'),
         ];
         $output .= $this->render_from_template('qtype_timeline/canvas', $context);
+        if (!$options->readonly) {
+            // Marks the response with the card numbering it uses, see qtype_timeline_question::parse_response().
+            $output .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => $qa->get_qt_field_name('numbering'),
+                'value' => $question->get_numbering()]);
+        }
         $this->page->requires->js_call_amd('qtype_timeline/student_timeline', 'init', [$uniqid]);
 
         if ($qa->get_state() == question_state::$invalid) {
@@ -88,6 +101,19 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             );
         }
         return $output;
+    }
+
+    /**
+     * Whether the current user may edit the question (and so should hear about grading problems).
+     *
+     * @param qtype_timeline_question $question Question.
+     * @return bool
+     */
+    protected function can_edit(qtype_timeline_question $question): bool {
+        if (empty($question->contextid) || !property_exists($question, 'createdby')) {
+            return false;
+        }
+        return question_has_capability_on($question, 'edit');
     }
 
     /**

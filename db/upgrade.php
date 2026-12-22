@@ -61,5 +61,18 @@ function xmldb_qtype_timeline_upgrade($oldversion) {
         }
         upgrade_plugin_savepoint(true, 2026122200, 'qtype', 'timeline');
     }
+    if ($oldversion < 2026122400) {
+        // Cards get a stable key; existing cards are keyed by their number.
+        $table = new xmldb_table('qtype_timeline_nodes');
+        $field = new xmldb_field('cardkey', XMLDB_TYPE_CHAR, '16', null, null, null, null, 'sortorder');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $DB->execute("UPDATE {qtype_timeline_nodes} SET cardkey = " . $DB->sql_cast_to_char('sortorder') .
+            " WHERE cardkey IS NULL OR cardkey = ''");
+        $field = new xmldb_field('cardkey', XMLDB_TYPE_CHAR, '16', null, XMLDB_NOTNULL, null, null, 'sortorder');
+        $dbman->change_field_notnull($table, $field);
+        upgrade_plugin_savepoint(true, 2026122400, 'qtype', 'timeline');
+    }
     return true;
 }

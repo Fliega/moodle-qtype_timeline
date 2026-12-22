@@ -167,6 +167,7 @@ final class backup_test extends \advanced_testcase {
         // References point at the copied rows, not at the originals.
         $newid = $newids[\qtype_timeline_test_helper::spec('swimlane')['name']];
         $newnodes = array_values($DB->get_records('qtype_timeline_nodes', ['questionid' => $newid], 'sortorder'));
+        $this->assertSame(array_column($nodes, 'cardkey'), array_column($newnodes, 'cardkey'));
         $this->assertTrue($DB->record_exists('qtype_timeline_lanes', ['id' => $newnodes[0]->laneid, 'questionid' => $newid]));
         foreach (['nodecontent', 'nodefeedback'] as $area) {
             $file = get_file_storage()->get_file(
@@ -306,6 +307,7 @@ final class backup_test extends \advanced_testcase {
         $this->assertCount(1, $data->options->nodes);
         $this->assertNull($data->options->nodes[0]->targetend);
         $this->assertSame('0.000000', $data->options->nodes[0]->endtolerance);
+        $this->assertSame('0', $data->options->nodes[0]->cardkey);
         $this->assertSame([], $data->options->edges);
     }
 }

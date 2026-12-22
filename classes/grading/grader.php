@@ -32,7 +32,9 @@ use qtype_timeline\local\response;
  *                       - placed distractors * distractor penalty, 0, 1)
  *
  * Scale and swimlane modes use the axis score alone, causal mode the
- * topology score alone, hybrid mode both with the author's weights.
+ * topology score alone, hybrid mode both with the author's weights. The
+ * axis and topology scores come from the strategies the question chose,
+ * see {@see scoring}.
  *
  * @package    qtype_timeline
  * @copyright  2026 Fliega {@link https://github.com/Fliega}
@@ -88,7 +90,8 @@ final class grader {
 
         if (mode::has_axis($this->mode)) {
             $uselanes = mode::has_lanes($this->mode) && $this->numlanes > 0;
-            $axisresult = (new axis_grader($this->axis, $this->config, $uselanes))->grade($this->cards, $response);
+            $axisresult = scoring::axis($this->config->axisscoring, $this->axis, $this->config, $uselanes)
+                ->grade($this->cards, $response);
             $placeddistractors = $axisresult->placeddistractors;
         } else {
             foreach ($this->cards as $card) {
@@ -98,7 +101,8 @@ final class grader {
             }
         }
         if (mode::has_edges($this->mode)) {
-            $topologyresult = (new topology_grader($this->config, $this->labels))->grade($this->cards, $this->links, $response);
+            $topologyresult = scoring::graph($this->config->graphscoring, $this->config, $this->labels)
+                ->grade($this->cards, $this->links, $response);
         }
 
         if ($axisresult && $topologyresult) {

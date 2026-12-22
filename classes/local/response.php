@@ -59,6 +59,8 @@ final class response {
      * @param int $numlabels Number of relationship labels.
      * @param bool $withedges Whether the mode allows arrows.
      * @param int[] $durations Numbers of the duration cards, the only ones that keep an end.
+     * @param int[]|null $cardmap Current card number by the number in the response, for a response saved
+     *     with another version of the question; cards missing from the map are dropped.
      * @return self
      */
     public static function parse(
@@ -68,7 +70,8 @@ final class response {
         axis $axis,
         int $numlabels,
         bool $withedges,
-        array $durations = []
+        array $durations = [],
+        ?array $cardmap = null
     ): self {
         $response = new self();
         if ($json === null || $json === '' || strlen($json) > self::MAX_LENGTH) {
@@ -77,6 +80,9 @@ final class response {
         $data = json_decode($json, true, 6);
         if (!is_array($data)) {
             return $response;
+        }
+        if ($cardmap !== null) {
+            $data = self::renumber($data, $cardmap);
         }
         foreach ((array)($data['p'] ?? []) as $number => $place) {
             $number = filter_var($number, FILTER_VALIDATE_INT);
@@ -131,6 +137,33 @@ final class response {
         ksort($response->placements);
         ksort($response->edges, SORT_NATURAL);
         return $response;
+    }
+
+    /**
+     * Moves the cards and arrows of decoded response data to other card numbers.
+     *
+     * @param array $data Decoded response data.
+     * @param int[] $cardmap New card number by old card number.
+     * @return array
+     */
+    private static function renumber(array $data, array $cardmap): array {
+        $places = [];
+        foreach ((array)($data['p'] ?? []) as $number => $place) {
+            $number = filter_var($number, FILTER_VALIDATE_INT);
+            if ($number !== false && isset($cardmap[$number])) {
+                $places[$cardmap[$number]] = $place;
+            }
+        }
+        $edges = [];
+        foreach ((array)($data['e'] ?? []) as $edge) {
+            $edge = is_array($edge) ? array_values($edge) : [];
+            $from = filter_var($edge[0] ?? null, FILTER_VALIDATE_INT);
+            $to = filter_var($edge[1] ?? null, FILTER_VALIDATE_INT);
+            if ($from !== false && $to !== false && isset($cardmap[$from], $cardmap[$to])) {
+                $edges[] = [$cardmap[$from], $cardmap[$to], $edge[2] ?? -1];
+            }
+        }
+        return ['p' => $places, 'e' => $edges];
     }
 
     /**

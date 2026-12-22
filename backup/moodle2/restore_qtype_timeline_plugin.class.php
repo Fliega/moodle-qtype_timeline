@@ -23,6 +23,7 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use qtype_timeline\local\card_keys;
 use qtype_timeline\local\numbering;
 use qtype_timeline\local\orientation;
 
@@ -90,6 +91,8 @@ class restore_qtype_timeline_plugin extends restore_qtype_plugin {
         $data = (object)$data;
         $data->laneid = empty($data->laneid) ? null
             : ($this->get_mappingid('qtype_timeline_lanes', $data->laneid) ?: null);
+        // Backups made before 2.0.0 have no card keys: key the cards by number, as the upgrade does.
+        $data->cardkey = card_keys::clean($data->cardkey ?? '') ?: (string)(int)($data->sortorder ?? 0);
         $this->insert('qtype_timeline_nodes', $data);
     }
 
@@ -158,11 +161,13 @@ class restore_qtype_timeline_plugin extends restore_qtype_plugin {
                 $data[$group][$element] ?? []
             );
         }
-        // Backups made before 1.1.0 have no orientation, those made before 1.2.0 no card ends.
+        // Backups made before 1.1.0 have no orientation, those made before 1.2.0 no card ends,
+        // those made before 2.0.0 no card keys.
         $questiondata->options->orientation = orientation::clean($questiondata->options->orientation ?? null);
         foreach ($questiondata->options->nodes as $node) {
             $node->targetend = $node->targetend ?? null;
             $node->endtolerance = $node->endtolerance ?? '0.000000';
+            $node->cardkey = card_keys::clean($node->cardkey ?? '') ?: (string)(int)($node->sortorder ?? 0);
         }
         numbering::apply($questiondata->options);
         return $questiondata;

@@ -115,6 +115,20 @@ A card with an end is scored by both ends, each as above, and earns the mean of 
 
 The position score is the weighted mean of all cards. The arrow score is the F1 value of the arrows drawn against the arrows expected. Hybrid questions combine both with the weight you set, and each placed distractor is deducted at the end.
 
+The rules above are the standard scoring. Under *Grading* you can choose another method for each part:
+
+- **Positions, all or nothing per card:** full credit inside the tolerance window (both ends of a period, and the right lane where lanes count), nothing otherwise.
+- **Positions, order only:** each pair of cards with different targets is checked; a card earns the share of its pairs placed in the right order. Distances, tolerances and lanes do not count.
+- **Arrows, exact match only:** full credit when exactly the expected arrows are drawn, each with the right label; otherwise nothing.
+
+### Regrading after edits
+
+Every card keeps a key across question versions, backups and Moodle XML. When you add, remove or reorder cards and regrade attempts with the new version, answers follow their cards by key: removed cards drop out and new cards count as not placed. Only a change of mode still blocks regrading.
+
+### Quiz statistics
+
+The responses analysis lists each card as right, too early, too late, near its place but out of order, in the wrong lane or not placed. Each expected arrow is listed on its own (drawn, wrong label, reversed, missing), plus one line for arrows nobody expected.
+
 ## Capabilities, web services and privacy
 
 The plugin adds no capabilities; the question bank permissions of Moodle apply. Two AJAX web services, `qtype_timeline_check_draft` and `qtype_timeline_try_draft`, check and grade the form while it is being edited. They store nothing and require the permission to add or edit questions in the context. It stores the last used form defaults of an author as user preferences, which the privacy provider exports. Answers are stored by the question engine of Moodle.
@@ -123,13 +137,13 @@ The plugin adds no capabilities; the question bank permissions of Moodle apply. 
 
 - Dates use the Gregorian calendar. Date axes are measured in years; date and time axes in minutes, without time zones or daylight saving time.
 - Positions on the free canvas of a causal chain are not graded, only the arrows and distractors.
-- Attempts cannot be regraded with a version that has another mode or another number of cards.
+- Attempts cannot be regraded with a version that has another mode.
 
 ## Roadmap
 
-- Card identities that stay stable when cards are reordered.
-- Pluggable scoring rules and per-card statistics.
-- Regrading after cards were added or removed.
+- Moodle App support.
+- Broken and logarithmic axes.
+- Free grouping of cards on the canvas.
 
 ## Contributing and support
 

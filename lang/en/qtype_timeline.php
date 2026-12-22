@@ -42,6 +42,15 @@ $string['axismax'] = 'Axis end';
 $string['axismax_help'] = 'The value at the right end of the axis, or at the bottom of a vertical axis. For dates, enter a year (1900), a month (1900-06) or a day (1900-06-30); negative years are before the common era.';
 $string['axismin'] = 'Axis start';
 $string['axismin_help'] = 'The value at the left end of the axis, or at the top of a vertical axis. For dates, enter a year (1700), a month (1700-01) or a day (1700-01-01); negative years are before the common era.';
+$string['axisscoring'] = 'Scoring of positions';
+$string['axisscoring_help'] = 'How the places of the cards on the axis are scored.
+
+* **Tolerance and partial credit**: full credit inside the tolerance window, partial credit over the falloff margin, with the order and lane rules below.
+* **All or nothing per card**: a card earns full credit inside its tolerance window (both ends for a period, and in the right lane where lanes count), nothing otherwise.
+* **Order only**: only the order counts. Each pair of cards with different targets is checked; a card earns the share of its pairs placed in the right order. Distances, tolerances and lanes are ignored.';
+$string['axisscoringallornothing'] = 'All or nothing per card';
+$string['axisscoringrank'] = 'Order only (rank correlation)';
+$string['axisscoringstandard'] = 'Tolerance and partial credit';
 $string['axistype'] = 'Axis scale';
 $string['axistype_help'] = 'What the axis measures.
 
@@ -106,12 +115,23 @@ $string['checknotarget'] = 'no valid position yet.';
 $string['checkoverlap'] = 'its tolerance window overlaps with that of {$a}. A card placed in between counts as right for both.';
 $string['checksheading'] = 'Worth a look:';
 $string['choosecard'] = 'Choose a card';
+$string['classarrowdrawn'] = 'Drawn';
+$string['classarrowmissing'] = 'Missing';
+$string['classarrowreversed'] = 'Drawn the wrong way round';
+$string['classarrowwronglabel'] = 'Drawn with the wrong label';
+$string['classcorrect'] = 'Right place';
+$string['classdistractorok'] = 'Distractor, correctly left out';
+$string['classdistractorplaced'] = 'Distractor placed';
+$string['classearly'] = 'Too early';
+$string['classextranone'] = 'No unexpected arrows';
+$string['classextrasome'] = 'Unexpected arrows drawn';
+$string['classlate'] = 'Too late';
+$string['classmisplaced'] = 'Near its place but out of order';
+$string['classplaced'] = 'Placed';
+$string['classunplaced'] = 'Not placed';
+$string['classwronglane'] = 'Right time, wrong lane';
 $string['connectcancelled'] = 'Arrow cancelled.';
 $string['connectchoosesource'] = 'Choose the card the arrow starts from, then press Enter.';
-$string['connectionsall'] = 'All arrows right';
-$string['connectionsmost'] = 'Most arrows right';
-$string['connectionsnone'] = 'No arrows right';
-$string['connectionssome'] = 'Some arrows right';
 $string['connectmode'] = 'Draw arrow';
 $string['connectstart'] = 'Arrow from {$a}: choose the card it leads to and press Enter, or press Escape to cancel.';
 $string['correctdistractors'] = 'These cards should stay off the canvas:';
@@ -183,6 +203,13 @@ $string['errorwholenumber'] = 'Enter a whole number.';
 $string['falloff'] = 'Falloff margin';
 $string['falloff_help'] = 'Partial credit for near misses. Outside the tolerance, credit drops in a straight line from 100% to 0% over this distance (in axis units, or a duration such as 30 min on a date and time axis). For example, with a tolerance of 5 years and a falloff of 10 years, a card 10 years off earns 50%. 0 means no partial credit outside the tolerance.';
 $string['gradingheader'] = 'Grading';
+$string['graphscoring'] = 'Scoring of arrows';
+$string['graphscoring_help'] = 'How the cause-and-effect arrows are scored.
+
+* **Precision and recall**: arrows earn credit by weight, with partial credit for a wrong label and, if enabled, for shortcuts. The score is the F1 of precision and recall.
+* **Exact match only**: full credit when exactly the expected arrows are drawn, each with the right label; otherwise nothing.';
+$string['graphscoringexact'] = 'Exact match only';
+$string['graphscoringstandard'] = 'Precision and recall';
 $string['history'] = 'Undo and redo';
 $string['importadd'] = 'Add cards';
 $string['importadded'] = '{$a} cards added below. Save the question to keep them.';
@@ -310,7 +337,6 @@ $string['privacy:preference:timelinemode'] = 'The mode last used when creating a
 $string['redo'] = 'Redo';
 $string['redone'] = 'Repeated. {$a}';
 $string['regradeissuemodechanged'] = 'The mode of the question has changed, so attempts cannot be regraded with this version.';
-$string['regradeissuenumcardschanged'] = 'The number of cards has changed, so attempts cannot be regraded with this version.';
 $string['relationtypes'] = 'Relationship labels';
 $string['relationtypes_help'] = 'Optional labels students choose for each arrow, one per line, for example "Activates (+)" and "Inhibits (−)", or "Direct cause" and "Contributing factor". Leave empty to grade direction only.';
 $string['removeedge'] = 'Remove arrow';
@@ -425,6 +451,8 @@ $string['undone'] = 'Undone. {$a}';
 $string['unitday'] = '{$a} d';
 $string['unithour'] = '{$a} h';
 $string['unitminute'] = '{$a} min';
+$string['unknownscoring'] = 'This question asks for a scoring method this site does not have ({$a}). It is graded with the standard method. Edit the question to choose another one.';
+$string['unknownscoringform'] = 'The saved question asks for a scoring method this site does not have ({$a}). Saving the question switches to the method chosen below.';
 $string['valuehintdate'] = '1789 or 1789-07-14';
 $string['valuehintdatetime'] = '08:30 or 2026-03-01 08:30';
 $string['valuehintnumeric'] = '37.5';

@@ -49,6 +49,7 @@ final class card {
      * @param int $feedbackformat Text format of the feedback.
      * @param float|null $targetend Target end of a duration card, null for a card that marks a single point.
      * @param float $endtolerance Half width of the full-credit window around the end.
+     * @param string $key Stable key, kept across question versions (see {@see card_keys}).
      */
     public function __construct(
         /** @var int 1-based card number. */
@@ -83,6 +84,8 @@ final class card {
         public readonly ?float $targetend = null,
         /** @var float Half width of the full-credit window around the end. */
         public readonly float $endtolerance = 0.0,
+        /** @var string Stable key, kept across question versions. */
+        public readonly string $key = '',
     ) {
     }
 
@@ -122,6 +125,8 @@ final class card {
             (int)($node->feedbackformat ?? FORMAT_HTML),
             $number('targetend'),
             max(0.0, (float)($node->endtolerance ?? 0)),
+            // Cards saved before 2.0.0 are keyed by their number.
+            card_keys::clean($node->cardkey ?? '') ?: (string)(int)$node->sortorder,
         );
     }
 }

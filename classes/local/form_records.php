@@ -184,7 +184,13 @@ final class form_records {
             }
             $node->contentfield = $data->nodecontent[$row] ?? '';
             $node->feedbackfield = $data->nodefeedback[$row] ?? '';
+            $node->cardkey = $data->nodekey[$row] ?? '';
             $nodes[(int)$row + 1] = $node;
+        }
+        // Cards keep the key they came with; new and copied cards get a fresh one.
+        $keys = card_keys::assign(array_map(fn($node) => $node->cardkey, $nodes));
+        foreach ($nodes as $row => $node) {
+            $node->cardkey = $keys[$row];
         }
         return $nodes;
     }

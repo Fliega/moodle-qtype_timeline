@@ -377,6 +377,37 @@ class qtype_timeline_test_helper extends question_test_helper {
     }
 
     /**
+     * A version of the scale sample with other cards, for regrading.
+     *
+     * The cards of the sample have the keys 1 to 4 (as after the upgrade):
+     * 1 Declaration of Independence, 2 Storming of the Bastille, 3 Congress of
+     * Vienna, 4 the distractor. A new card "Louisiana Purchase" (1803) has the key "knew".
+     *
+     * @param string[] $keys Keys of the cards of the new version, in order.
+     * @return qtype_timeline_question
+     */
+    public static function make_scale_version(array $keys): qtype_timeline_question {
+        question_bank::load_question_definition_classes('timeline');
+        $data = self::question_data('scale');
+        $nodes = [];
+        foreach (array_values($data->options->nodes) as $index => $node) {
+            $node->cardkey = (string)($index + 1);
+            $nodes[$node->cardkey] = $node;
+        }
+        $nodes['knew'] = (object)['id' => 290, 'title' => 'Louisiana Purchase', 'content' => '', 'contentformat' => FORMAT_HTML,
+            'isdistractor' => 0, 'targetpos' => 1803, 'tolerance' => 1, 'targetend' => null, 'endtolerance' => 0, 'laneid' => null,
+            'layoutx' => null, 'layouty' => null, 'weight' => 1, 'feedback' => '', 'feedbackformat' => FORMAT_HTML,
+            'cardkey' => 'knew'];
+        $data->options->nodes = [];
+        foreach ($keys as $index => $key) {
+            $node = clone $nodes[$key];
+            $node->sortorder = $index + 1;
+            $data->options->nodes[$node->id] = $node;
+        }
+        return (new qtype_timeline())->make_question($data);
+    }
+
+    /**
      * Question object: scale sample.
      *
      * @return qtype_timeline_question

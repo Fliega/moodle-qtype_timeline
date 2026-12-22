@@ -33,6 +33,18 @@ final class grading_config {
     /** @var string[] Keys of the boolean rules. */
     private const BOOLEANS = ['orderfallback', 'transitive'];
 
+    /** @var string Duration cards: start and end scored separately and averaged. */
+    public const INTERVAL_ENDS = 'ends';
+
+    /** @var string Duration cards: overlap of the placed and the right period (intersection over union). */
+    public const INTERVAL_OVERLAP = 'overlap';
+
+    /** @var array<string, string[]> Keys of the rules that pick one of several names, with the allowed names. */
+    private const CHOICES = ['intervalscoring' => [self::INTERVAL_ENDS, self::INTERVAL_OVERLAP]];
+
+    /** @var string[] Keys of the scoring strategy names, kept as stored even when unknown. */
+    private const NAMES = ['axisscoring', 'graphscoring'];
+
     /** @var string[] Keys of the numeric rules that must stay between 0 and 1. */
     private const FRACTIONS = ['lanemultiplier', 'ordercredit', 'labelmultiplier', 'transitivecredit', 'distractorpenalty'];
 
@@ -47,6 +59,9 @@ final class grading_config {
      * @param bool $transitive Whether shortcut arrows (A to C instead of A to B to C) earn credit.
      * @param float $transitivecredit Credit for a shortcut arrow.
      * @param float $distractorpenalty Deduction for each distractor placed on the canvas.
+     * @param string $intervalscoring How duration cards are scored, one of the INTERVAL_ constants.
+     * @param string $axisscoring Name of the axis scoring strategy, see {@see \qtype_timeline\grading\scoring}.
+     * @param string $graphscoring Name of the arrow scoring strategy, see {@see \qtype_timeline\grading\scoring}.
      */
     public function __construct(
         /** @var float Margin (axis units) over which credit decays to zero outside the tolerance. */
@@ -65,6 +80,12 @@ final class grading_config {
         public readonly float $transitivecredit = 0.5,
         /** @var float Deduction for each distractor placed on the canvas. */
         public readonly float $distractorpenalty = 0.25,
+        /** @var string How duration cards are scored, one of the INTERVAL_ constants. */
+        public readonly string $intervalscoring = self::INTERVAL_ENDS,
+        /** @var string Name of the axis scoring strategy. */
+        public readonly string $axisscoring = 'standard',
+        /** @var string Name of the arrow scoring strategy. */
+        public readonly string $graphscoring = 'standard',
     ) {
     }
 
@@ -86,6 +107,9 @@ final class grading_config {
             false,
             $get('transitivecredit', 0.5),
             $get('distractorpenalty', 0.25),
+            self::INTERVAL_ENDS,
+            'standard',
+            'standard',
         );
     }
 
@@ -111,7 +135,13 @@ final class grading_config {
         $values = [];
         foreach ($defaults as $key => $default) {
             $value = $data[$key] ?? $default;
-            if (in_array($key, self::BOOLEANS, true)) {
+            if (in_array($key, self::NAMES, true)) {
+                $name = is_scalar($value) ? (string)preg_replace('/[^a-z0-9_]/', '', strtolower((string)$value)) : '';
+                $name = substr($name, 0, 40);
+                $values[$key] = $name === '' ? $default : $name;
+            } else if (isset(self::CHOICES[$key])) {
+                $values[$key] = in_array($value, self::CHOICES[$key], true) ? $value : $default;
+            } else if (in_array($key, self::BOOLEANS, true)) {
                 $values[$key] = (bool)$value;
             } else if (in_array($key, self::FRACTIONS, true)) {
                 $values[$key] = is_numeric($value) ? max(0.0, min(1.0, (float)$value)) : (float)$default;

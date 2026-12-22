@@ -25,18 +25,24 @@
 import {getStrings} from 'core/str';
 import {notifyFilterContentUpdated} from 'core_filters/events';
 import {Axis} from 'qtype_timeline/axis';
-import {arrow, html, stagger, svg, separate} from 'qtype_timeline/drawing';
+import {html, svg} from 'qtype_timeline/drawing';
+import {History} from 'qtype_timeline/history';
+import {FreeLayout, HorizontalLayout, VerticalLayout, overview} from 'qtype_timeline/layout';
 
 const PREFIX = 'qtype_timeline-';
-const PAD = 30;
 const MAXZOOM = 20;
-const FREEHEIGHT = 420;
+// Below this width the canvas uses the layout for phones.
+const NARROW = 576;
 const CONTROLS = 'a, button, input, select, textarea, audio, video, summary, [controls]';
 
-const STRINGKEYS = ['bankempty', 'cannotplace', 'cardplaced', 'cardplacedfree', 'cardplacedlane', 'cardreturned', 'cardunplaced',
-    'connectcancelled', 'connectchoosesource', 'connectstart', 'distractortag', 'edgeadded', 'edgedescription', 'edgeexists',
-    'edgelabelchanged', 'edgelabelfor', 'edgelistempty', 'edgelistheading', 'edgemissed', 'edgeremoved', 'edgeselected',
-    'nolabel', 'portin', 'portout', 'removeedge', 'removeedgefor', 'tolerancechanged', 'yearbce', 'zoomlevel'];
+const STRINGKEYS = [
+    'bankempty', 'cannotplace', 'cardpickcancelled', 'cardpicked', 'cardpickedplaced', 'cardplaced', 'cardplacedfree',
+    'cardplacedlane', 'cardreturned', 'cardunplaced', 'connectcancelled', 'connectchoosesource', 'connectstart',
+    'distractortag', 'edgeadded', 'edgedescription', 'edgeexists', 'edgelabelchanged', 'edgelabelfor',
+    'edgelistempty', 'edgelistheading', 'edgemissed', 'edgeremoved', 'edgeselected', 'endmodeoff', 'endmodeon', 'nolabel',
+    'period', 'portin', 'portout', 'redone', 'removeedge', 'removeedgefor', 'tolerancechanged', 'undone', 'yearbce',
+    'zoomlevel'
+];
 
 const STATES = {correct: 'correct', near: 'partial', ordered: 'partial', incorrect: 'incorrect',
     distractorplaced: 'incorrect', transitive: 'partial', wronglabel: 'partial'};
@@ -96,6 +102,10 @@ export class Canvas {
         this.ghosts = new Map();
         this.connect = {active: false, sticky: false, from: null};
         this.selected = null;
+        this.chosen = null;
+        this.endmode = null;
+        this.gesture = null;
+        this.history = new History(this.snapshot());
         this.region = (name) => root.querySelector(`[data-region="${name}"]`);
         this.viewport = this.region('viewport');
         this.bank = this.region('bank');
@@ -112,10 +122,13 @@ export class Canvas {
     /**
      * Shows a configuration.
      *
-     * @param {object} config Mode, axis, lanes, labels, cards, response, readonly and optionally review and tolerances.
+     * @param {object} config Mode, axis, orientation, lanes, labels, cards, response, readonly and optionally review and
+     *     tolerances.
      */
     load(config) {
+        const before = this.mode && this.fingerprint();
         this.mode = config.mode;
+        this.orientation = config.orientation;
         this.axis = new Axis(config.axis, this.strings.yearbce);
         this.lanes = config.lanes;
         this.labels = config.labels;
@@ -128,9 +141,19 @@ export class Canvas {
         this.places = new Map(Object.entries(config.response.p || {})
             .map(([number, place]) => [Number(number), {...place}])
             .filter(([number]) => this.cards.has(number)));
-        this.edges = (config.response.e || []).map(([from, to, label, row]) => ({from, to, label, row}));
+        this.edges = (config.response.e || []).map(([from, to, label]) => ({from, to, label}));
         if (this.selected && !this.findEdge(this.selected)) {
             this.selected = null;
+        }
+        if (!this.cards.has(this.chosen)) {
+            this.chosen = null;
+        }
+        if (!this.isPeriod(this.endmode)) {
+            this.endmode = null;
+        }
+        // Steps recorded for another state cannot be undone any more.
+        if (this.fingerprint() !== before) {
+            this.history.reset(this.snapshot());
         }
         this.buildGhosts();
         this.buildLabelSelect();
@@ -208,7 +231,8 @@ export class Canvas {
                 return;
             }
             const samelane = !info.targetlane || (place && place.l === info.targetlane);
-            if (place && samelane && (info.status === 'correct' || Math.abs(place.x - info.target) < 1e-6)) {
+            const sameend = info.targetend === undefined || (place && Math.abs((place.x2 ?? place.x) - info.targetend) < 1e-6);
+            if (place && samelane && (info.status === 'correct' || (Math.abs(place.x - info.target) < 1e-6 && sameend))) {
                 return;
             }
             const ghost = html('div', PREFIX + 'card ' + PREFIX + 'ghost', this.cards.get(number).title);
@@ -256,22 +280,70 @@ export class Canvas {
             // Hidden, for example in a collapsed form section: the resize observer draws it later.
             return;
         }
-        this.width = Math.round(width * this.zoom);
+        this.adapt(width);
+        this.layout.measure();
         this.stage.style.width = this.width + 'px';
         this.sortCards();
         this.boxes.clear();
         this.outlines = [];
         this.back.replaceChildren();
-        if (this.axis.real) {
-            this.layoutAxis();
-        } else {
-            this.layoutFree();
-        }
+        this.layout.draw();
+        this.stage.style.height = this.height + 'px';
+        [this.back, this.front].forEach((layer) => {
+            layer.setAttribute('width', this.width);
+            layer.setAttribute('height', this.height);
+        });
         this.drawEdges();
         this.updateCards();
         this.updateTools();
         this.renderEdgeList();
         this.renderMinimap();
+    }
+
+    /**
+     * Chooses the layout for the width of the canvas.
+     *
+     * @param {number} width Width in pixels.
+     */
+    adapt(width) {
+        // The margin keeps a scroll bar that comes and goes from switching the layout back and forth.
+        const narrow = width < NARROW + (this.narrow ? 24 : 0);
+        if (narrow !== this.narrow) {
+            this.narrow = narrow;
+            this.touch = narrow || window.matchMedia('(pointer: coarse)').matches;
+            this.root.classList.toggle(PREFIX + 'narrow', narrow);
+            this.root.classList.toggle(PREFIX + 'touch', this.touch);
+            this.moveBank();
+        }
+        const vertical = this.orientation === 'vertical' || (this.orientation === 'auto' && narrow);
+        let Type = vertical ? VerticalLayout : HorizontalLayout;
+        if (!this.axis.real) {
+            Type = FreeLayout;
+        }
+        if (!(this.layout instanceof Type)) {
+            this.layout = new Type(this);
+            this.zoom = 1;
+            this.stage.style.removeProperty(`--${PREFIX}cardwidth`);
+            this.root.classList.toggle(PREFIX + 'vertical', this.layout.vertical);
+        }
+    }
+
+    /**
+     * Puts the bank below the canvas on narrow screens, where it stays at the bottom of the window, and above it on others.
+     */
+    moveBank() {
+        const wrap = this.bank.parentElement;
+        const sheet = this.narrow && !this.readonly;
+        const focused = wrap.contains(document.activeElement) ? document.activeElement : null;
+        wrap.classList.toggle(PREFIX + 'sheet', sheet);
+        if (sheet) {
+            this.region('minimap').after(wrap);
+        } else if (wrap.nextElementSibling !== this.viewport) {
+            this.viewport.before(wrap);
+        }
+        if (focused) {
+            focused.focus({preventScroll: true});
+        }
     }
 
     /**
@@ -304,26 +376,6 @@ export class Canvas {
     }
 
     /**
-     * Horizontal position of an axis value on the stage.
-     *
-     * @param {number} value Axis value.
-     * @returns {number}
-     */
-    toPixel(value) {
-        return PAD + (value - this.axis.min) / (this.axis.max - this.axis.min) * (this.width - 2 * PAD);
-    }
-
-    /**
-     * Axis value at a horizontal position of the stage.
-     *
-     * @param {number} pixel Position.
-     * @returns {number}
-     */
-    toValue(pixel) {
-        return this.axis.min + (pixel - PAD) / (this.width - 2 * PAD) * (this.axis.max - this.axis.min);
-    }
-
-    /**
      * Number of the lane a card is shown in.
      *
      * @param {number|undefined} lane Stored lane.
@@ -334,188 +386,6 @@ export class Canvas {
             return null;
         }
         return this.lanes.some((candidate) => candidate.number === lane) ? lane : this.lanes[0].number;
-    }
-
-    /**
-     * Everything that takes part in the axis layout: placed cards and review outlines.
-     *
-     * @returns {Array}
-     */
-    collectItems() {
-        const items = [];
-        const add = (element, x, lane, number, ghost) => items.push({element, number, ghost, lane: this.laneOf(lane),
-            pin: this.toPixel(x), width: element.offsetWidth, height: element.offsetHeight});
-        this.places.forEach((place, number) => add(this.cards.get(number).element, place.x, place.l, number, false));
-        this.ghosts.forEach((ghost, number) => {
-            const info = this.review.cards[number];
-            add(ghost, info.target, info.targetlane, number, true);
-        });
-        return items;
-    }
-
-    /**
-     * Lays out the lanes, cards and axis.
-     */
-    layoutAxis() {
-        const items = this.collectItems();
-        const lanes = this.lanes.length ? this.lanes : [{number: null, label: ''}];
-        // Arrows pass above the cards, so they get some room there.
-        const header = (this.lanes.length ? 24 : 6) + (this.hasedges ? 56 : 0);
-        let top = 0;
-        this.bands = lanes.map((lane) => {
-            const inlane = items.filter((item) => item.lane === lane.number);
-            const height = Math.max(this.lanes.length ? 92 : 170, header + stagger(inlane, this.width) + 26);
-            const band = {lane, top, height, base: top + height - 8};
-            this.drawBand(band);
-            inlane.forEach((item) => this.placeItem(item, band));
-            top += height;
-            return band;
-        });
-        this.drawTicks(top);
-        this.drawDeltas(items);
-        this.setHeight(top + 44);
-    }
-
-    /**
-     * Draws the background of a lane and its label.
-     *
-     * @param {object} band Lane band.
-     */
-    drawBand(band) {
-        if (!this.lanes.length) {
-            return;
-        }
-        const index = this.lanes.indexOf(band.lane);
-        this.back.append(svg('rect', {x: 0, y: band.top, width: this.width, height: band.height,
-            'class': PREFIX + 'lane' + (index % 2 ? ' ' + PREFIX + 'lanealt' : '')}));
-        if (band.lane.color) {
-            this.back.append(svg('rect', {x: 0, y: band.top, width: 6, height: band.height, fill: band.lane.color}));
-        }
-        const left = this.viewport.scrollLeft + 14;
-        this.back.append(svg('text', {x: left, y: band.top + 17, 'class': PREFIX + 'lanelabel'}, band.lane.label));
-    }
-
-    /**
-     * Positions a card or outline and draws its pin, leader line and tolerance.
-     *
-     * @param {object} item Layout item.
-     * @param {object} band Lane band.
-     */
-    placeItem(item, band) {
-        const top = band.base - 18 - item.rise - item.height;
-        item.base = band.base;
-        item.element.style.left = item.left + 'px';
-        item.element.style.top = top + 'px';
-        const state = item.ghost ? 'ghost' : this.stateOf(item.number);
-        if (!item.ghost) {
-            this.boxes.set(item.number, {left: item.left, top, width: item.width, height: item.height, pin: item.pin, band});
-            this.drawTolerance(item, band);
-        } else {
-            this.outlines.push({left: item.left, top, width: item.width, height: item.height});
-        }
-        this.back.append(
-            svg('line', {x1: item.pin, x2: item.pin, y1: top + item.height, y2: band.base,
-                'class': `${PREFIX}leader ${PREFIX}is-${state}`}),
-            svg('circle', {cx: item.pin, cy: band.base, r: 5, 'class': `${PREFIX}pin ${PREFIX}is-${state}`})
-        );
-    }
-
-    /**
-     * Draws the tolerance zone of a card in the author editor.
-     *
-     * @param {object} item Layout item.
-     * @param {object} band Lane band.
-     */
-    drawTolerance(item, band) {
-        if (!this.author) {
-            return;
-        }
-        const {x} = this.places.get(item.number);
-        const tolerance = this.tolerances.get(item.number) || 0;
-        const left = this.toPixel(Math.max(this.axis.min, x - tolerance));
-        const right = this.toPixel(Math.min(this.axis.max, x + tolerance));
-        this.back.append(svg('rect', {x: left, y: band.top + 2, width: right - left, height: band.height - 4,
-            'class': PREFIX + 'tolerance'}));
-    }
-
-    /**
-     * Draws the axis line with its ticks and labels.
-     *
-     * @param {number} top Vertical position.
-     */
-    drawTicks(top) {
-        const start = this.toPixel(this.axis.min);
-        const end = this.toPixel(this.axis.max);
-        this.back.append(svg('line', {x1: start, x2: end, y1: top + 4, y2: top + 4, 'class': PREFIX + 'axisline'}));
-        const minors = this.axis.ticks(this.axis.minortick, 4000);
-        if (minors.length && (end - start) / minors.length >= 3) {
-            minors.forEach((value) => {
-                const x = this.toPixel(value);
-                this.back.append(svg('line', {x1: x, x2: x, y1: top + 4, y2: top + 9, 'class': PREFIX + 'tick'}));
-            });
-        }
-        // Labels keep clear of each other: skip as many as the widest one needs.
-        const ticks = this.axis.ticks(this.axis.tick).map((value) => ({x: this.toPixel(value), text: this.axis.format(value)}));
-        const widest = Math.max(...ticks.map((tick) => tick.text.length)) * 7.5 + 10;
-        const every = ticks.length > 1 ? Math.max(1, Math.ceil(widest / (ticks[1].x - ticks[0].x))) : 1;
-        ticks.forEach((tick, index) => {
-            this.back.append(svg('line', {x1: tick.x, x2: tick.x, y1: top + 4, y2: top + 15, 'class': PREFIX + 'tick'}));
-            if (index % every === 0) {
-                const last = tick.x + widest / 2 > this.width ? 'end' : 'middle';
-                const anchor = index === 0 ? 'start' : last;
-                const x = index === 0 ? tick.x - 6 : tick.x;
-                this.back.append(svg('text', {x, y: top + 30, 'text-anchor': anchor, 'class': PREFIX + 'ticklabel'}, tick.text));
-            }
-        });
-    }
-
-    /**
-     * Connects misplaced cards with their right position in review.
-     *
-     * @param {Array} items Layout items.
-     */
-    drawDeltas(items) {
-        items.filter((item) => item.ghost && this.places.has(item.number)).forEach((ghost) => {
-            const card = items.find((item) => !item.ghost && item.number === ghost.number);
-            this.back.append(svg('line', {x1: card.pin, y1: card.base, x2: ghost.pin, y2: ghost.base,
-                'class': PREFIX + 'delta'}));
-        });
-    }
-
-    /**
-     * Lays out the free canvas of a causal chain.
-     */
-    layoutFree() {
-        this.height = Math.round(Math.max(FREEHEIGHT, this.viewport.clientWidth * 0.45) * this.zoom);
-        this.places.forEach((place, number) => {
-            const {element} = this.cards.get(number);
-            const width = element.offsetWidth;
-            const height = element.offsetHeight;
-            const left = 12 + place.x * (this.width - width - 24);
-            const top = 8 + (place.y ?? 0.5) * Math.max(0, this.height - height - 16);
-            this.boxes.set(number, {left, top, width, height, pin: left + width / 2});
-        });
-        // On narrow screens the cards are wider than the space between them.
-        this.height = Math.max(this.height, Math.ceil(separate([...this.boxes.values()])) + 8);
-        this.boxes.forEach((box, number) => {
-            const {element} = this.cards.get(number);
-            element.style.left = box.left + 'px';
-            element.style.top = box.top + 'px';
-        });
-        this.setHeight(this.height);
-    }
-
-    /**
-     * Sets the height of the stage and its drawing layers.
-     *
-     * @param {number} height Height in pixels.
-     */
-    setHeight(height) {
-        this.stage.style.height = height + 'px';
-        [this.back, this.front].forEach((layer) => {
-            layer.setAttribute('width', this.width);
-            layer.setAttribute('height', height);
-        });
     }
 
     /**
@@ -530,6 +400,30 @@ export class Canvas {
         if (this.author && this.axis.real) {
             this.boxes.forEach((box, number) => this.drawHandles(box, number));
         }
+        if (!this.readonly) {
+            this.boxes.forEach((box, number) => this.drawEndHandle(box, number));
+        }
+        this.layout.overlay();
+    }
+
+    /**
+     * Draws the handle that moves the end of a period.
+     *
+     * @param {object} box Card box.
+     * @param {number} number Card number.
+     */
+    drawEndHandle(box, number) {
+        const place = this.places.get(number);
+        if (!this.isPeriod(number) || place.x2 === undefined) {
+            return;
+        }
+        const {x, y} = this.layout.point(box.band, place.x2);
+        const handle = svg('g', {'class': `${PREFIX}endhandle${this.endmode === number ? ' ' + PREFIX + 'active' : ''}`,
+            'data-endhandle': number});
+        handle.append(svg('circle', {cx: x, cy: y, r: this.touch ? 22 : 12, 'class': PREFIX + 'handlearea'}),
+            svg('circle', {cx: x, cy: y, r: 7}));
+        handle.addEventListener('pointerdown', (event) => this.dragEnd(event, number));
+        this.front.append(handle);
     }
 
     /**
@@ -546,7 +440,7 @@ export class Canvas {
             return;
         }
         const obstacles = [...this.boxes.values(), ...this.outlines];
-        const shape = arrow(from, to, obstacles, (this.front.childElementCount - 1) % 3 * 16);
+        const shape = this.layout.arrow(from, to, obstacles, (this.front.childElementCount - 1) % 3 * 16);
         const selected = state !== 'missed' && this.selected === edgeKey(edge);
         const group = svg('g', {'class': `${PREFIX}edge ${PREFIX}is-${state}${selected ? ' ' + PREFIX + 'selected' : ''}`});
         group.append(
@@ -555,7 +449,8 @@ export class Canvas {
             svg('path', {d: shape.head, 'class': PREFIX + 'edgehead'})
         );
         if (text) {
-            group.append(svg('text', {x: shape.x, y: shape.y, 'text-anchor': 'middle', 'class': PREFIX + 'edgelabel'}, text));
+            group.append(svg('text', {x: shape.x, y: shape.y, 'text-anchor': shape.anchor || 'middle',
+                'class': PREFIX + 'edgelabel'}, text));
         }
         group.addEventListener('click', () => this.clickEdge(edge, state));
         this.front.append(group);
@@ -568,12 +463,9 @@ export class Canvas {
      * @param {number} number Card number.
      */
     drawHandles(box, number) {
-        const {x} = this.places.get(number);
-        const tolerance = this.tolerances.get(number) || 0;
-        [-1, 1].forEach((side) => {
-            const edge = this.toPixel(clamp(x + side * tolerance, this.axis.min, this.axis.max));
-            const handle = svg('rect', {x: edge + side * 4 - 4, y: box.band.base - 22, width: 8, height: 20, rx: 3,
-                'class': PREFIX + 'handle', 'data-handle': number, 'data-side': side});
+        this.layout.handles(number, box.band, this.touch ? 44 : 24).forEach(({bar, area}) => {
+            const handle = svg('g', {'class': PREFIX + 'handle', 'data-handle': number});
+            handle.append(svg('rect', {...area, 'class': PREFIX + 'handlearea'}), svg('rect', {...bar, rx: 3}));
             handle.addEventListener('pointerdown', (event) => this.dragHandle(event, number));
             this.front.append(handle);
         });
@@ -617,7 +509,8 @@ export class Canvas {
         if (!this.axis.real) {
             return fill(this.strings.cardplacedfree, {card, x: Math.round(place.x * 100), y: Math.round(place.y * 100)});
         }
-        const position = this.axis.format(place.x);
+        const position = place.x2 === undefined ? this.axis.format(place.x)
+            : fill(this.strings.period, {start: this.axis.format(place.x), end: this.axis.format(place.x2)});
         const number2 = this.laneOf(place.l);
         const lane = this.lanes.find((candidate) => candidate.number === number2);
         return lane ? fill(this.strings.cardplacedlane, {card, position, lane: lane.label})
@@ -638,6 +531,7 @@ export class Canvas {
             ['correct', 'partial', 'incorrect'].forEach((state) =>
                 element.classList.toggle(PREFIX + 'is-' + state, placed && this.stateOf(number) === state));
             element.classList.toggle(PREFIX + 'source', this.connect.from === number);
+            element.classList.toggle(PREFIX + 'chosen', this.chosen === number);
             element.setAttribute('aria-label', [this.describe(number)].concat(lines).join('. '));
             element.querySelectorAll('[data-port]').forEach((port) => {
                 port.hidden = this.readonly || !this.hasedges || !placed;
@@ -651,6 +545,10 @@ export class Canvas {
     updateTools() {
         this.region('zoomout').disabled = this.zoom <= 1;
         this.region('zoomin').disabled = this.zoom >= MAXZOOM;
+        if (this.region('undo')) {
+            this.region('undo').disabled = !this.history.past.length;
+            this.region('redo').disabled = !this.history.future.length;
+        }
         const button = this.region('connect');
         if (button) {
             button.setAttribute('aria-pressed', String(this.connect.active));
@@ -665,19 +563,12 @@ export class Canvas {
      */
     renderMinimap() {
         const map = this.region('minimap');
-        map.hidden = this.zoom <= 1;
+        // A vertical axis scrolls like the page and needs no strip.
+        map.hidden = this.zoom <= 1 || this.layout.vertical;
         if (map.hidden) {
             return;
         }
-        const dots = [...this.boxes].map(([number, box]) => {
-            const dot = html('span', `${PREFIX}dot ${PREFIX}is-${this.stateOf(number)}`);
-            dot.style.left = box.pin / this.width * 100 + '%';
-            return dot;
-        });
-        const frame = html('span', PREFIX + 'window');
-        frame.style.left = this.viewport.scrollLeft / this.width * 100 + '%';
-        frame.style.width = this.viewport.clientWidth / this.width * 100 + '%';
-        map.replaceChildren(...dots, frame);
+        map.replaceChildren(...overview(this));
     }
 
     /**
@@ -788,6 +679,90 @@ export class Canvas {
     changed(change) {
         this.render();
         this.onChange(change);
+        this.history.record(this.snapshot(), this.gesture);
+        this.updateTools();
+    }
+
+    /**
+     * Copy of everything the user can change.
+     *
+     * @returns {object}
+     */
+    snapshot() {
+        return {
+            places: new Map([...this.places].map(([number, place]) => [number, {...place}])),
+            edges: this.edges.map((edge) => ({...edge})),
+            tolerances: new Map(this.tolerances),
+        };
+    }
+
+    /**
+     * Text that is the same for two states between which nothing relevant changed.
+     *
+     * @returns {string}
+     */
+    fingerprint() {
+        const {type, min, max} = this.axis;
+        return JSON.stringify([
+            this.mode, type, min, max, this.lanes.map((lane) => lane.number), this.labels,
+            [...this.cards.values()].map((card) => [card.number, card.distractor]),
+            [...this.places].map(([number, place]) => [number, place.x, place.y, this.laneOf(place.l), place.x2])
+                .sort((a, b) => a[0] - b[0]),
+            this.edges.map((edge) => edgeKey(edge) + ':' + edge.label).sort(),
+            [...this.tolerances].filter(([, tolerance]) => tolerance).sort((a, b) => a[0] - b[0]),
+        ]);
+    }
+
+    /**
+     * Undoes the last change or repeats an undone one.
+     *
+     * @param {boolean} back True to undo, false to repeat.
+     */
+    travel(back) {
+        const before = this.snapshot();
+        const state = back ? this.history.undo() : this.history.redo();
+        if (!state) {
+            return;
+        }
+        const focused = document.activeElement;
+        Object.assign(this, {places: new Map([...state.places].map(([number, place]) => [number, {...place}])),
+            edges: state.edges.map((edge) => ({...edge})), tolerances: new Map(state.tolerances), chosen: null, selected: null});
+        this.connect = {active: false, sticky: false, from: null};
+        this.render();
+        this.onChange({type: 'restore', before});
+        this.announce(fill(back ? this.strings.undone : this.strings.redone, this.describeChange(before)));
+        // A button loses the focus when it is disabled.
+        const buttons = [this.region('undo'), this.region('redo')];
+        if (buttons.includes(focused) && focused.disabled) {
+            buttons.find((button) => button !== focused).focus({preventScroll: true});
+        }
+    }
+
+    /**
+     * Text about the first difference between an earlier state and the current one.
+     *
+     * @param {object} before Earlier state.
+     * @returns {string}
+     */
+    describeChange(before) {
+        const place = (places, number) => JSON.stringify(places.get(number));
+        const moved = [...this.cards.keys()].find((number) => place(before.places, number) !== place(this.places, number));
+        if (moved) {
+            return this.describe(moved);
+        }
+        const earlier = new Map(before.edges.map((edge) => [edgeKey(edge), edge]));
+        const changed = this.edges.find((edge) => !earlier.has(edgeKey(edge)) || earlier.get(edgeKey(edge)).label !== edge.label);
+        if (changed) {
+            return earlier.has(edgeKey(changed))
+                ? fill(this.strings.edgelabelchanged, this.labels[changed.label] || this.strings.nolabel)
+                : fill(this.strings.edgeadded, this.edgeNames(changed));
+        }
+        const removed = before.edges.find((edge) => !this.findEdge(edgeKey(edge)));
+        if (removed) {
+            return fill(this.strings.edgeremoved, this.edgeNames(removed));
+        }
+        const number = [...this.cards.keys()].find((key) => before.tolerances.get(key) !== this.tolerances.get(key));
+        return number ? this.describeTolerance(number) : '';
     }
 
     /**
@@ -802,19 +777,33 @@ export class Canvas {
             this.announce(fill(this.strings.cannotplace, card.title));
             return;
         }
-        this.places.set(number, this.cleanPlace(place));
+        this.places.set(number, this.cleanPlace(place, number));
         this.changed({type: 'place', number});
         this.reveal(number);
         this.announce(this.describe(number));
     }
 
     /**
+     * Whether a card stands for a period with a start and an end.
+     *
+     * @param {number|null} number Card number.
+     * @returns {boolean}
+     */
+    isPeriod(number) {
+        const card = this.cards.get(number);
+        return Boolean(card && card.duration && this.axis.real);
+    }
+
+    /**
      * Brings a position into the allowed range.
      *
+     * A period keeps its length when it moves. One that comes from the bank is one major tick long.
+     *
      * @param {object} place Raw position.
+     * @param {number|null} number Card number, to give a period its end.
      * @returns {object}
      */
-    cleanPlace(place) {
+    cleanPlace(place, number = null) {
         if (!this.axis.real) {
             const round = (value) => Number(clamp(value, 0, 1).toFixed(5));
             return {x: round(place.x), y: round(place.y ?? 0.5)};
@@ -823,7 +812,63 @@ export class Canvas {
         if (this.lanes.length) {
             clean.l = this.laneOf(place.l);
         }
+        if (this.isPeriod(number)) {
+            const old = this.places.get(number);
+            let end = place.x2;
+            if (end === undefined) {
+                end = old && old.x2 !== undefined ? clean.x + old.x2 - old.x : clean.x + this.axis.tick;
+            }
+            clean.x2 = this.axis.normalise(Math.max(end, clean.x));
+        }
         return clean;
+    }
+
+    /**
+     * Moves the end of a period.
+     *
+     * @param {number} number Card number.
+     * @param {number} value Raw end.
+     */
+    setEnd(number, value) {
+        const place = this.places.get(number);
+        const end = this.axis.normalise(Math.max(value, place.x));
+        if (end === place.x2) {
+            return;
+        }
+        this.places.set(number, {...place, x2: end});
+        this.changed({type: 'place', number});
+        this.announce(this.describe(number));
+    }
+
+    /**
+     * Drags the end of a period.
+     *
+     * @param {PointerEvent} start Pointer event.
+     * @param {number} number Card number.
+     */
+    dragEnd(start, number) {
+        start.preventDefault();
+        start.stopPropagation();
+        this.gesture = {};
+        this.track((event) => this.setEnd(number, this.layout.valueAt(event)), () => {
+            this.gesture = null;
+            this.ignoreClick();
+        });
+    }
+
+    /**
+     * Lets the arrow keys move the end of a period, or the whole card again.
+     *
+     * @param {number} number Card number.
+     */
+    toggleEndMode(number) {
+        if (!this.isPeriod(number) || !this.places.has(number)) {
+            return;
+        }
+        this.endmode = this.endmode === number ? null : number;
+        this.drawEdges();
+        const title = this.cards.get(number).title;
+        this.announce(fill(this.endmode === number ? this.strings.endmodeon : this.strings.endmodeoff, title));
     }
 
     /**
@@ -839,6 +884,9 @@ export class Canvas {
         this.edges = this.edges.filter((edge) => !removed.includes(edge));
         if (this.connect.from === number) {
             this.connect.from = null;
+        }
+        if (this.endmode === number) {
+            this.endmode = null;
         }
         if (this.selected && !this.findEdge(this.selected)) {
             this.selected = null;
@@ -859,10 +907,15 @@ export class Canvas {
         }
         const {scrollLeft, clientWidth, scrollTop, clientHeight} = this.viewport;
         if (box.left < scrollLeft || box.left + box.width > scrollLeft + clientWidth) {
-            this.viewport.scrollLeft = box.pin - clientWidth / 2;
+            this.viewport.scrollLeft = box.left + box.width / 2 - clientWidth / 2;
         }
         if (box.top < scrollTop || box.top + box.height > scrollTop + clientHeight) {
-            this.viewport.scrollTop = box.top - 20;
+            this.viewport.scrollTop = box.top - 40;
+        }
+        // On narrow screens the page scrolls instead of the canvas.
+        const {element} = this.cards.get(number);
+        if (this.narrow && element === document.activeElement) {
+            element.scrollIntoView({block: 'nearest', inline: 'nearest'});
         }
     }
 
@@ -969,7 +1022,56 @@ export class Canvas {
         const value = Number(clamp(tolerance, 0, this.axis.max - this.axis.min).toFixed(6));
         this.tolerances.set(number, value);
         this.changed({type: 'tolerance', number});
-        this.announce(fill(this.strings.tolerancechanged, {card: this.cards.get(number).title, tolerance: value}));
+        this.announce(this.describeTolerance(number));
+    }
+
+    /**
+     * Text about the tolerance of a card.
+     *
+     * @param {number} number Card number.
+     * @returns {string}
+     */
+    describeTolerance(number) {
+        return fill(this.strings.tolerancechanged,
+            {card: this.cards.get(number).title, tolerance: this.axis.formatDistance(this.tolerances.get(number) || 0)});
+    }
+
+    // Choosing a card first and its place second, for touch screens and for everyone who cannot drag.
+
+    /**
+     * Chooses the card that the next click or tap on the canvas places.
+     *
+     * @param {number|null} number Card number, null for none.
+     */
+    choose(number) {
+        this.chosen = number;
+        this.updateCards();
+        if (number === null) {
+            this.announce(this.strings.cardpickcancelled);
+            return;
+        }
+        const text = this.places.has(number) ? this.strings.cardpickedplaced : this.strings.cardpicked;
+        this.announce(fill(text, this.cards.get(number).title));
+    }
+
+    /**
+     * Uses a click or tap beside the cards as the place for the chosen card.
+     *
+     * @param {MouseEvent} event Click.
+     */
+    clickArea(event) {
+        const number = this.chosen;
+        if (this.readonly || number === null || event.target.closest(`.${PREFIX}edge`)) {
+            return;
+        }
+        this.chosen = null;
+        if (this.stage.contains(event.target)) {
+            this.place(number, this.layout.placeAt(event, this.cards.get(number).element));
+        } else {
+            this.unplace(number);
+        }
+        // Nothing was changed if the card could not be placed or was in the bank already.
+        this.updateCards();
     }
 
     // Arrow drawing mode.
@@ -982,6 +1084,7 @@ export class Canvas {
      */
     startConnect(from, sticky) {
         this.connect = {active: true, sticky, from};
+        this.chosen = null;
         this.render();
         this.announce(from ? fill(this.strings.connectstart, this.cards.get(from).title) : this.strings.connectchoosesource);
     }
@@ -1019,13 +1122,13 @@ export class Canvas {
      * Changes the zoom and keeps a point of the canvas in place.
      *
      * @param {number} zoom New zoom factor.
-     * @param {number} anchor Horizontal offset in the viewport that stays in place.
+     * @param {number} anchor Offset in the visible part that stays in place.
      */
-    setZoom(zoom, anchor = this.viewport.clientWidth / 2) {
-        const position = (this.viewport.scrollLeft + anchor) / this.width;
+    setZoom(zoom, anchor = this.layout.visible / 2) {
+        const position = (this.layout.scroll + anchor) / this.layout.extent;
         this.zoom = clamp(zoom, 1, MAXZOOM);
         this.render();
-        this.viewport.scrollLeft = position * this.width - anchor;
+        this.layout.scroll = position * this.layout.extent - anchor;
         this.render();
     }
 
@@ -1063,47 +1166,15 @@ export class Canvas {
     }
 
     /**
-     * Position on the canvas for a point on the screen.
-     *
-     * @param {number} clientx Horizontal screen position of the pin.
-     * @param {number} clienty Vertical screen position of the card centre.
-     * @param {HTMLElement} element Card element.
-     * @returns {object}
-     */
-    placeAt(clientx, clienty, element) {
-        const rect = this.stage.getBoundingClientRect();
-        const x = clientx - rect.left;
-        const y = clienty - rect.top;
-        if (!this.axis.real) {
-            const width = element.offsetWidth;
-            const height = element.offsetHeight;
-            return this.cleanPlace({x: (x - width / 2 - 12) / (this.width - width - 24),
-                y: (y - height / 2 - 8) / (rect.height - height - 16)});
-        }
-        const band = this.bands.find((candidate) => y < candidate.top + candidate.height) || this.bands[this.bands.length - 1];
-        return this.cleanPlace({x: this.toValue(x), l: band.lane.number});
-    }
-
-    /**
      * Shows where a dragged card would land.
      *
      * @param {object|null} place Position, or null to hide the marker.
      */
     mark(place) {
         this.marker.replaceChildren();
-        if (!place || !this.axis.real) {
-            return;
+        if (place) {
+            this.layout.mark(place);
         }
-        const x = this.toPixel(place.x);
-        const lane = this.laneOf(place.l);
-        const band = this.bands.find((candidate) => candidate.lane.number === lane);
-        const bottom = this.bands[this.bands.length - 1].base + 12;
-        this.marker.append(
-            svg('rect', {x: 0, y: band.top, width: this.width, height: band.height, 'class': PREFIX + 'dropband'}),
-            svg('line', {x1: x, x2: x, y1: band.top, y2: bottom, 'class': PREFIX + 'dropline'}),
-            svg('text', {x: clamp(x, 40, this.width - 40), y: band.top + 14, 'text-anchor': 'middle',
-                'class': PREFIX + 'dropvalue'}, this.axis.format(place.x))
-        );
     }
 
     /**
@@ -1117,11 +1188,10 @@ export class Canvas {
         const rect = element.getBoundingClientRect();
         const box = this.boxes.get(number);
         const grab = {x: start.clientX - rect.left, y: start.clientY - rect.top};
-        // Placed cards keep the distance between pointer and pin, cards from the bank land under the pointer.
-        const centre = box ? {x: start.clientX - this.stage.getBoundingClientRect().left - box.pin, y: grab.y - rect.height / 2}
-            : {x: 0, y: 0};
+        const centre = this.layout.grab(start, box, rect);
         let shadow = null;
-        const target = (event) => this.placeAt(event.clientX - centre.x, event.clientY - centre.y, element);
+        const target = (event) => this.cleanPlace(this.layout.placeAt(
+            {clientX: event.clientX - centre.x, clientY: event.clientY - centre.y}, element));
         this.track((event) => {
             if (!shadow) {
                 if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 5) {
@@ -1143,13 +1213,22 @@ export class Canvas {
             shadow.remove();
             element.classList.remove(PREFIX + 'dragging');
             this.mark(null);
-            this.dragged = true;
-            setTimeout(() => {
-                this.dragged = false;
-            });
+            this.chosen = null;
+            this.updateCards();
+            this.ignoreClick();
             if (completed) {
                 this.drop(event, number, target);
             }
+        });
+    }
+
+    /**
+     * Ignores the click that the browser reports at the end of a drag.
+     */
+    ignoreClick() {
+        this.dragged = true;
+        setTimeout(() => {
+            this.dragged = false;
         });
     }
 
@@ -1188,7 +1267,7 @@ export class Canvas {
     }
 
     /**
-     * Scrolls the zoomed canvas while a card is held near its edge.
+     * Scrolls the canvas while a card is held near its edge.
      *
      * @param {PointerEvent} event Pointer event.
      */
@@ -1198,6 +1277,11 @@ export class Canvas {
             this.viewport.scrollLeft -= 12;
         } else if (event.clientX > rect.right - 30) {
             this.viewport.scrollLeft += 12;
+        }
+        if (event.clientY < rect.top + 30) {
+            this.viewport.scrollTop -= 12;
+        } else if (event.clientY > rect.bottom - 30) {
+            this.viewport.scrollTop += 12;
         }
     }
 
@@ -1212,13 +1296,17 @@ export class Canvas {
         start.stopPropagation();
         const {x} = this.places.get(number);
         const step = this.axis.fineStep;
+        this.gesture = {};
         this.track((event) => {
-            const value = this.toValue(event.clientX - this.stage.getBoundingClientRect().left);
+            const value = this.layout.valueAt(event);
             const tolerance = Math.round(Math.abs(value - x) / step) * step;
             if (tolerance !== this.tolerances.get(number)) {
                 this.setTolerance(number, tolerance);
             }
-        }, () => undefined);
+        }, () => {
+            this.gesture = null;
+            this.ignoreClick();
+        });
     }
 
     /**
@@ -1231,7 +1319,11 @@ export class Canvas {
         this.track((event) => {
             this.viewport.scrollLeft = scrollLeft - (event.clientX - start.clientX);
             this.viewport.scrollTop = scrollTop - (event.clientY - start.clientY);
-        }, () => undefined);
+        }, (event) => {
+            if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) >= 5) {
+                this.ignoreClick();
+            }
+        });
     }
 
     /**
@@ -1245,7 +1337,11 @@ export class Canvas {
         }
         const element = event.target.closest('[data-card]');
         if (element && !this.readonly && !this.connect.active) {
-            this.dragCard(event, Number(element.dataset.card));
+            const number = Number(element.dataset.card);
+            // A finger scrolls the page unless the card was chosen with a tap before.
+            if (event.pointerType === 'mouse' || this.chosen === number) {
+                this.dragCard(event, number);
+            }
         } else if (!element && this.stage.contains(event.target) && event.pointerType === 'mouse'
                 && !event.target.closest(`.${PREFIX}edge`)) {
             this.pan(event);
@@ -1253,13 +1349,17 @@ export class Canvas {
     }
 
     /**
-     * Handles a click on a card or port.
+     * Handles a click or tap on the canvas or the bank.
      *
      * @param {MouseEvent} event Click.
      */
     click(event) {
         const element = event.target.closest('[data-card]');
-        if (!element || this.dragged) {
+        if (this.dragged) {
+            return;
+        }
+        if (!element) {
+            this.clickArea(event);
             return;
         }
         const number = Number(element.dataset.card);
@@ -1270,6 +1370,8 @@ export class Canvas {
             this.pick(number);
         } else if (port && port.dataset.port === 'out') {
             this.startConnect(number, false);
+        } else if (!event.target.closest(CONTROLS)) {
+            this.choose(this.chosen === number ? null : number);
         }
     }
 
@@ -1294,6 +1396,7 @@ export class Canvas {
      */
     key(event) {
         if (event.ctrlKey || event.metaKey || event.altKey) {
+            this.historyKey(event);
             return;
         }
         const oncard = event.target.matches('[data-card]');
@@ -1311,6 +1414,20 @@ export class Canvas {
     }
 
     /**
+     * Keys for undo and redo.
+     *
+     * @param {KeyboardEvent} event Key press with a modifier.
+     */
+    historyKey(event) {
+        const key = event.key.toLowerCase();
+        if (this.readonly || event.altKey || !['z', 'y'].includes(key)) {
+            return;
+        }
+        event.preventDefault();
+        this.travel(key === 'z' && !event.shiftKey);
+    }
+
+    /**
      * Keys that work anywhere on the canvas.
      *
      * @param {KeyboardEvent} event Key press.
@@ -1319,6 +1436,10 @@ export class Canvas {
     commonKey(event) {
         if (event.key === 'Escape' && this.connect.active) {
             this.stopConnect();
+            return true;
+        }
+        if (event.key === 'Escape' && this.chosen !== null) {
+            this.choose(null);
             return true;
         }
         const button = this.region('removeedge');
@@ -1344,6 +1465,7 @@ export class Canvas {
             'Delete': () => this.unplace(number),
             'Backspace': () => this.unplace(number),
             'c': () => placed && this.hasedges && this.startConnect(number, false),
+            'e': () => this.toggleEndMode(number),
             '+': () => this.nudgeTolerance(number, 1),
             '-': () => this.nudgeTolerance(number, -1),
         };
@@ -1363,31 +1485,10 @@ export class Canvas {
         if (this.connect.active) {
             this.pick(number);
         } else if (!this.places.has(number)) {
-            this.place(number, this.freeSpot());
+            this.chosen = null;
+            this.place(number, this.layout.middle());
             this.cards.get(number).element.focus({preventScroll: true});
         }
-    }
-
-    /**
-     * A position in the middle of the visible area, away from other cards on the free canvas.
-     *
-     * @returns {object}
-     */
-    freeSpot() {
-        const middle = (this.viewport.scrollLeft + this.viewport.clientWidth / 2);
-        if (this.axis.real) {
-            return {x: this.toValue(middle)};
-        }
-        const centre = {x: middle / this.width, y: (this.viewport.scrollTop + this.viewport.clientHeight / 2) / this.height};
-        const taken = [...this.places.values()];
-        for (let i = 0; i < 60; i++) {
-            const spot = {x: clamp(centre.x + 0.045 * Math.sqrt(i) * Math.cos(i * 2.4) * 2, 0, 1),
-                y: clamp(centre.y + 0.06 * Math.sqrt(i) * Math.sin(i * 2.4) * 2, 0, 1)};
-            if (taken.every((place) => Math.abs(place.x - spot.x) > 0.22 || Math.abs(place.y - spot.y) > 0.16)) {
-                return spot;
-            }
-        }
-        return centre;
     }
 
     /**
@@ -1415,15 +1516,13 @@ export class Canvas {
         if (!place || !delta) {
             return false;
         }
-        if (!this.axis.real) {
-            const step = event.shiftKey ? 0.01 : 0.05;
-            this.place(number, {x: place.x + delta[0] * step, y: place.y + delta[1] * step});
+        if (this.endmode === number && place.x2 !== undefined) {
+            // Only the keys along the axis move the end.
+            const moved = this.layout.nudge({x: place.x2, l: place.l}, delta, event.shiftKey);
+            this.setEnd(number, moved.x);
             return true;
         }
-        const index = this.lanes.findIndex((lane) => lane.number === this.laneOf(place.l));
-        const lane = this.lanes[clamp(index + delta[1], 0, Math.max(0, this.lanes.length - 1))];
-        const step = event.shiftKey ? this.axis.fineStep : this.axis.tick;
-        this.place(number, {x: place.x + delta[0] * step, l: lane ? lane.number : undefined});
+        this.place(number, this.layout.nudge(place, delta, event.shiftKey));
         return true;
     }
 
@@ -1454,9 +1553,13 @@ export class Canvas {
     }
 
     /**
-     * Registers the listeners of the arrow tools.
+     * Registers the listeners of the undo buttons and arrow tools.
      */
     listenTools() {
+        if (this.region('undo')) {
+            this.region('undo').addEventListener('click', () => this.travel(true));
+            this.region('redo').addEventListener('click', () => this.travel(false));
+        }
         const button = this.region('connect');
         if (!button) {
             return;
@@ -1492,13 +1595,12 @@ export class Canvas {
             if (event.ctrlKey) {
                 event.preventDefault();
                 this.setZoom(this.zoom * Math.exp(-event.deltaY / 300),
-                    event.clientX - this.viewport.getBoundingClientRect().left);
+                    this.layout.offset(event));
             }
         }, {passive: false});
         this.viewport.addEventListener('scroll', () => {
             this.renderMinimap();
-            this.back.querySelectorAll(`.${PREFIX}lanelabel`).forEach((label) =>
-                label.setAttribute('x', this.viewport.scrollLeft + 14));
+            this.layout.follow();
         });
         this.listenPinch();
         const map = this.region('minimap');
@@ -1526,9 +1628,9 @@ export class Canvas {
         this.viewport.addEventListener('touchmove', (event) => {
             if (pinch && event.touches.length === 2) {
                 event.preventDefault();
-                const centre = (event.touches[0].clientX + event.touches[1].clientX) / 2;
-                this.setZoom(pinch.zoom * distance(event.touches) / pinch.distance,
-                    centre - this.viewport.getBoundingClientRect().left);
+                const [one, two] = event.touches;
+                this.setZoom(pinch.zoom * distance(event.touches) / pinch.distance, this.layout.offset(
+                    {clientX: (one.clientX + two.clientX) / 2, clientY: (one.clientY + two.clientY) / 2}));
             }
         }, {passive: false});
     }

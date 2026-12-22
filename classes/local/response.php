@@ -24,11 +24,13 @@ namespace qtype_timeline\local;
  * The response travels as one JSON string in the question attempt step
  * variable "answer":
  *
- *     {"p": {"1": {"x": 1789.5, "l": 2}, "4": {"x": 0.25, "y": 0.6}},
+ *     {"p": {"1": {"x": 1789.5, "l": 2}, "3": {"x": 540, "x2": 630}, "4": {"x": 0.25, "y": 0.6}},
  *      "e": [[1, 4, 0], [4, 2, -1]]}
  *
  * "p" maps card numbers to positions ("x" axis value or free canvas x, "y"
- * free canvas y, "l" lane number). "e" lists arrows as [from, to, label index]
+ * free canvas y, "l" lane number, "x2" end of a duration card). A duration
+ * card without "x2" (a response from before 1.2.0) ends where it starts.
+ * "e" lists arrows as [from, to, label index]
  * with -1 for no label. Everything coming from the browser is untrusted, so
  * parsing drops anything that does not fit the question.
  *
@@ -41,7 +43,7 @@ final class response {
     /** @var int Largest accepted JSON payload in bytes. */
     public const MAX_LENGTH = 65536;
 
-    /** @var array<int, array{x: float, y: ?float, lane: ?int}> Placements keyed by card number. */
+    /** @var array<int, array{x: float, y: ?float, lane: ?int, x2: ?float}> Placements keyed by card number. */
     private array $placements = [];
 
     /** @var array<string, array{from: int, to: int, label: int}> Arrows keyed by "from>to". */
@@ -56,6 +58,9 @@ final class response {
      * @param axis $axis Axis of the question.
      * @param int $numlabels Number of relationship labels.
      * @param bool $withedges Whether the mode allows arrows.
+     * @param int[] $durations Numbers of the duration cards, the only ones that keep an end.
+     * @param int[]|null $cardmap Current card number by the number in the response, for a response saved
+     *     with another version of the question; cards missing from the map are dropped.
      * @return self
      */
     public static function parse(
@@ -64,7 +69,9 @@ final class response {
         int $numlanes,
         axis $axis,
         int $numlabels,
-        bool $withedges
+        bool $withedges,
+        array $durations = [],
+        ?array $cardmap = null
     ): self {
         $response = new self();
         if ($json === null || $json === '' || strlen($json) > self::MAX_LENGTH) {
@@ -73,6 +80,9 @@ final class response {
         $data = json_decode($json, true, 6);
         if (!is_array($data)) {
             return $response;
+        }
+        if ($cardmap !== null) {
+            $data = self::renumber($data, $cardmap);
         }
         foreach ((array)($data['p'] ?? []) as $number => $place) {
             $number = filter_var($number, FILTER_VALIDATE_INT);
@@ -95,7 +105,12 @@ final class response {
                 $lane = isset($place['l']) && is_numeric($place['l']) ? (int)$place['l'] : 1;
                 $lane = max(1, min($numlanes, $lane));
             }
-            $response->placements[(int)$number] = ['x' => $x, 'y' => $y, 'lane' => $lane];
+            $x2 = null;
+            if ($axis->has_axis() && in_array($number, $durations, true)) {
+                $x2 = isset($place['x2']) && is_numeric($place['x2']) ? $axis->normalise((float)$place['x2']) : $x;
+                [$x, $x2] = [min($x, $x2), max($x, $x2)];
+            }
+            $response->placements[(int)$number] = ['x' => $x, 'y' => $y, 'lane' => $lane, 'x2' => $x2];
         }
         if ($withedges) {
             foreach ((array)($data['e'] ?? []) as $edge) {
@@ -125,9 +140,36 @@ final class response {
     }
 
     /**
+     * Moves the cards and arrows of decoded response data to other card numbers.
+     *
+     * @param array $data Decoded response data.
+     * @param int[] $cardmap New card number by old card number.
+     * @return array
+     */
+    private static function renumber(array $data, array $cardmap): array {
+        $places = [];
+        foreach ((array)($data['p'] ?? []) as $number => $place) {
+            $number = filter_var($number, FILTER_VALIDATE_INT);
+            if ($number !== false && isset($cardmap[$number])) {
+                $places[$cardmap[$number]] = $place;
+            }
+        }
+        $edges = [];
+        foreach ((array)($data['e'] ?? []) as $edge) {
+            $edge = is_array($edge) ? array_values($edge) : [];
+            $from = filter_var($edge[0] ?? null, FILTER_VALIDATE_INT);
+            $to = filter_var($edge[1] ?? null, FILTER_VALIDATE_INT);
+            if ($from !== false && $to !== false && isset($cardmap[$from], $cardmap[$to])) {
+                $edges[] = [$cardmap[$from], $cardmap[$to], $edge[2] ?? -1];
+            }
+        }
+        return ['p' => $places, 'e' => $edges];
+    }
+
+    /**
      * Builds a response from known values (correct responses, tests).
      *
-     * @param array $placements Card number => ['x' => float, 'y' => ?float, 'lane' => ?int].
+     * @param array $placements Card number => ['x' => float, 'y' => ?float, 'lane' => ?int, 'x2' => ?float].
      * @param array $edges List of ['from' => int, 'to' => int, 'label' => int].
      * @return self
      */
@@ -138,6 +180,7 @@ final class response {
                 'x' => (float)$place['x'],
                 'y' => isset($place['y']) ? (float)$place['y'] : null,
                 'lane' => isset($place['lane']) ? (int)$place['lane'] : null,
+                'x2' => isset($place['x2']) ? (float)$place['x2'] : null,
             ];
         }
         foreach ($edges as $edge) {
@@ -170,6 +213,9 @@ final class response {
             if ($place['lane'] !== null) {
                 $item['l'] = $place['lane'];
             }
+            if ($place['x2'] !== null) {
+                $item['x2'] = $place['x2'];
+            }
             $places[(string)$number] = $item;
         }
         $edges = [];
@@ -191,7 +237,7 @@ final class response {
     /**
      * Placements keyed by card number.
      *
-     * @return array<int, array{x: float, y: ?float, lane: ?int}>
+     * @return array<int, array{x: float, y: ?float, lane: ?int, x2: ?float}>
      */
     public function get_placements(): array {
         return $this->placements;
@@ -201,7 +247,7 @@ final class response {
      * Placement of one card.
      *
      * @param int $number Card number.
-     * @return array{x: float, y: ?float, lane: ?int}|null Null when the card is in the bank.
+     * @return array{x: float, y: ?float, lane: ?int, x2: ?float}|null Null when the card is in the bank.
      */
     public function get_placement(int $number): ?array {
         return $this->placements[$number] ?? null;

@@ -57,7 +57,7 @@ final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
     public function test_deferred_feedback_every_mode(): void {
         $this->resetAfterTest();
         $this->setAdminUser();
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $question = \qtype_timeline_test_helper::make($which);
             $this->start_attempt_at_question($question, 'deferredfeedback', 10);
             $this->check_current_state(question_state::$todo);
@@ -163,5 +163,47 @@ final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
         $this->check_current_state(question_state::$invalid);
         $this->render();
         $this->assertStringContainsString(get_string('pleaseplacecards', 'qtype_timeline'), $this->currentoutput);
+    }
+
+    /**
+     * A finished attempt is regraded with a version whose cards changed: the mark follows the cards by key.
+     */
+    public function test_regrade_with_new_version(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $v1 = \qtype_timeline_test_helper::make_scale_version(['1', '2', '3', '4']);
+        $this->start_attempt_at_question($v1, 'deferredfeedback', 3);
+        $this->render();
+        $this->assertStringContainsString('value="' . $v1->get_numbering() . '"', $this->currentoutput);
+        // A response from before 2.0.0, without a numbering.
+        $this->process_submission(['answer' => '{"p":{"1":{"x":1776},"2":{"x":1789},"3":{"x":1815}},"e":[]}']);
+        $this->quba->finish_all_questions();
+        $this->check_current_mark(3);
+
+        $v2 = \qtype_timeline_test_helper::make_scale_version(['3', 'knew', '1', '4']);
+        $this->quba->regrade_question($this->slot, true, null, $v2);
+        // Declaration and Vienna are still right, the new card was never placed.
+        $this->check_current_mark(2);
+        $this->check_current_state(question_state::$gradedpartial);
+        $this->render();
+        $this->assertStringContainsString('Declaration of Independence: 1776', $this->currentoutput);
+    }
+
+    /**
+     * Teachers are told when a question asks for a scoring method the site does not have.
+     */
+    public function test_unknown_scoring_notice(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $question = \qtype_timeline_test_helper::make('scale');
+        $question->gradingconfig = \qtype_timeline\local\grading_config::from_array(['axisscoring' => 'future']
+            + $question->gradingconfig->to_array());
+        $question->createdby = get_admin()->id;
+        $this->start_attempt_at_question($question, 'deferredfeedback', 1);
+        $this->render();
+        $this->assertStringContainsString(get_string('unknownscoring', 'qtype_timeline', 'future'), $this->currentoutput);
+        $this->setUser($this->getDataGenerator()->create_user());
+        $this->render();
+        $this->assertStringNotContainsString(get_string('unknownscoring', 'qtype_timeline', 'future'), $this->currentoutput);
     }
 }

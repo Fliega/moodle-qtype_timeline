@@ -30,10 +30,49 @@
  * @return bool
  */
 function xmldb_qtype_timeline_upgrade($oldversion) {
+    global $DB;
+    $dbman = $DB->get_manager();
+
     if ($oldversion < 2026121500) {
         // First release: an earlier or different build may have left tables with another schema.
         \qtype_timeline\local\schema_reconciler::reconcile();
         upgrade_plugin_savepoint(true, 2026121500, 'qtype', 'timeline');
+    }
+    if ($oldversion < 2026122101) {
+        // Existing questions keep the horizontal axis.
+        $table = new xmldb_table('qtype_timeline_options');
+        $field = new xmldb_field('orientation', XMLDB_TYPE_CHAR, '10', null, XMLDB_NOTNULL, null, 'horizontal', 'snaptoticks');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_plugin_savepoint(true, 2026122101, 'qtype', 'timeline');
+    }
+    if ($oldversion < 2026122200) {
+        // Existing cards mark single points: no end.
+        $table = new xmldb_table('qtype_timeline_nodes');
+        $fields = [
+            new xmldb_field('targetend', XMLDB_TYPE_NUMBER, '20, 6', null, null, null, null, 'tolerance'),
+            new xmldb_field('endtolerance', XMLDB_TYPE_NUMBER, '20, 6', null, XMLDB_NOTNULL, null, '0', 'targetend'),
+        ];
+        foreach ($fields as $field) {
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026122200, 'qtype', 'timeline');
+    }
+    if ($oldversion < 2026122400) {
+        // Cards get a stable key; existing cards are keyed by their number.
+        $table = new xmldb_table('qtype_timeline_nodes');
+        $field = new xmldb_field('cardkey', XMLDB_TYPE_CHAR, '16', null, null, null, null, 'sortorder');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $DB->execute("UPDATE {qtype_timeline_nodes} SET cardkey = " . $DB->sql_cast_to_char('sortorder') .
+            " WHERE cardkey IS NULL OR cardkey = ''");
+        $field = new xmldb_field('cardkey', XMLDB_TYPE_CHAR, '16', null, XMLDB_NOTNULL, null, null, 'sortorder');
+        $dbman->change_field_notnull($table, $field);
+        upgrade_plugin_savepoint(true, 2026122400, 'qtype', 'timeline');
     }
     return true;
 }

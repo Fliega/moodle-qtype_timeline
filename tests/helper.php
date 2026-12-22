@@ -45,11 +45,16 @@ require_once($CFG->dirroot . '/question/type/timeline/questiontype.php');
 class qtype_timeline_test_helper extends question_test_helper {
     #[\Override]
     public function get_test_questions() {
-        return ['scale', 'swimlane', 'causal', 'hybrid'];
+        return self::SAMPLES;
     }
+
+    /** @var string[] Names of the sample questions. */
+    public const SAMPLES = ['scale', 'swimlane', 'causal', 'hybrid', 'schedule'];
 
     /**
      * Spec of a sample question.
+     *
+     * Cards are [title, target, tolerance, lane, distractor, end, end tolerance]; the last three are optional.
      *
      * @param string $which Sample name.
      * @return array
@@ -89,6 +94,22 @@ class qtype_timeline_test_helper extends question_test_helper {
                     ],
                     'labels' => ['Activates (+)', 'Inhibits (-)'],
                     'edges' => [[1, 2, 'Activates (+)'], [2, 3, 'Activates (+)'], [2, 4, 'Inhibits (-)']],
+                ];
+            case 'schedule':
+                return [
+                    'name' => 'Conference day', 'text' => 'Place each session at its time.',
+                    'options' => ['timelinemode' => 'scale', 'axistype' => 'datetime', 'axismin' => '08:00', 'axismax' => '18:00',
+                        'axisunit' => '', 'tickinterval' => '1 h', 'minortickinterval' => '15 min', 'snaptoticks' => 1],
+                    'rules' => ['falloff' => 30, 'intervalscoring' => 'ends'] + $rules,
+                    'lanes' => [],
+                    'cards' => [
+                        ['Stand-up', '09:00', '0', 0, false, '09:15', '0'],
+                        ['Workshop', '10:00', '15 min', 0, false, '12:00', '15 min'],
+                        ['Lunch break', '12:30', '0', 0, false, '13:30', '0'],
+                        ['Release', '16:00', '0', 0],
+                        ['Night shift', '', 0, 0, true],
+                    ],
+                    'labels' => [], 'edges' => [],
                 ];
             case 'hybrid':
                 return [
@@ -157,6 +178,8 @@ class qtype_timeline_test_helper extends question_test_helper {
             $form->nodedistractor[$row] = empty($card[4]) ? 0 : 1;
             $form->nodetarget[$row] = $card[1];
             $form->nodetolerance[$row] = (string)$card[2];
+            $form->nodetargetend[$row] = $card[5] ?? '';
+            $form->nodeendtolerance[$row] = $card[6] ?? '';
             $form->nodelane[$row] = $card[3];
             $form->nodeweight[$row] = '1';
             $form->nodelayoutx[$row] = $spec['options']['timelinemode'] === 'causal' ? (string)(0.15 + 0.2 * $row) : '';
@@ -183,6 +206,41 @@ class qtype_timeline_test_helper extends question_test_helper {
         $form->hintshownumcorrect = [1, 1];
         return $form;
     }
+
+    /**
+     * Form data of a sample as the visual editor sends it.
+     *
+     * @param string $which Sample name.
+     * @param array $changes Field => value, or "field.row" => value.
+     * @return string JSON.
+     */
+    public static function form_json(string $which, array $changes = []): string {
+        $data = (array)self::form_data($which);
+        foreach ($changes as $field => $value) {
+            [$name, $row] = explode('.', $field) + [1 => null];
+            if ($row === null) {
+                $data[$name] = $value;
+            } else {
+                $data[$name][$row] = $value;
+            }
+        }
+        $flat = [];
+        foreach ($data as $name => $value) {
+            if (!is_array($value)) {
+                $flat[$name] = (string)$value;
+                continue;
+            }
+            foreach ($value as $row => $item) {
+                if (is_array($item)) {
+                    $flat["{$name}[{$row}][text]"] = (string)($item['text'] ?? '');
+                } else {
+                    $flat["{$name}[{$row}]"] = (string)$item;
+                }
+            }
+        }
+        return json_encode($flat);
+    }
+
 
     /**
      * Question data in the shape returned by get_question_options(), without a database.
@@ -227,7 +285,10 @@ class qtype_timeline_test_helper extends question_test_helper {
                 'id' => 200 + $row, 'sortorder' => $row + 1, 'title' => $card[0], 'content' => '',
                 'contentformat' => FORMAT_HTML, 'isdistractor' => empty($card[4]) ? 0 : 1,
                 'targetpos' => \qtype_timeline\local\axis::parse_value($axis->type, $card[1]),
-                'tolerance' => $card[2], 'laneid' => $card[3] ? 100 + $card[3] - 1 : null,
+                'tolerance' => \qtype_timeline\local\axis::parse_interval($axis->type, (string)$card[2]) ?? 0,
+                'targetend' => \qtype_timeline\local\axis::parse_value($axis->type, $card[5] ?? ''),
+                'endtolerance' => \qtype_timeline\local\axis::parse_interval($axis->type, $card[6] ?? '') ?? 0,
+                'laneid' => $card[3] ? 100 + $card[3] - 1 : null,
                 'layoutx' => $form->nodelayoutx[$row] === '' ? null : $form->nodelayoutx[$row],
                 'layouty' => $form->nodelayouty[$row] === '' ? null : $form->nodelayouty[$row],
                 'weight' => 1, 'feedback' => $form->nodefeedback[$row]['text'], 'feedbackformat' => FORMAT_HTML,
@@ -286,6 +347,15 @@ class qtype_timeline_test_helper extends question_test_helper {
     }
 
     /**
+     * Form data for the question generator: schedule sample.
+     *
+     * @return stdClass
+     */
+    public function get_timeline_question_form_data_schedule() {
+        return self::form_data('schedule');
+    }
+
+    /**
      * Question data: scale sample.
      *
      * @return stdClass
@@ -304,6 +374,37 @@ class qtype_timeline_test_helper extends question_test_helper {
         question_bank::load_question_definition_classes('timeline');
         $question = (new qtype_timeline())->make_question(self::question_data($which));
         return $question;
+    }
+
+    /**
+     * A version of the scale sample with other cards, for regrading.
+     *
+     * The cards of the sample have the keys 1 to 4 (as after the upgrade):
+     * 1 Declaration of Independence, 2 Storming of the Bastille, 3 Congress of
+     * Vienna, 4 the distractor. A new card "Louisiana Purchase" (1803) has the key "knew".
+     *
+     * @param string[] $keys Keys of the cards of the new version, in order.
+     * @return qtype_timeline_question
+     */
+    public static function make_scale_version(array $keys): qtype_timeline_question {
+        question_bank::load_question_definition_classes('timeline');
+        $data = self::question_data('scale');
+        $nodes = [];
+        foreach (array_values($data->options->nodes) as $index => $node) {
+            $node->cardkey = (string)($index + 1);
+            $nodes[$node->cardkey] = $node;
+        }
+        $nodes['knew'] = (object)['id' => 290, 'title' => 'Louisiana Purchase', 'content' => '', 'contentformat' => FORMAT_HTML,
+            'isdistractor' => 0, 'targetpos' => 1803, 'tolerance' => 1, 'targetend' => null, 'endtolerance' => 0, 'laneid' => null,
+            'layoutx' => null, 'layouty' => null, 'weight' => 1, 'feedback' => '', 'feedbackformat' => FORMAT_HTML,
+            'cardkey' => 'knew'];
+        $data->options->nodes = [];
+        foreach ($keys as $index => $key) {
+            $node = clone $nodes[$key];
+            $node->sortorder = $index + 1;
+            $data->options->nodes[$node->id] = $node;
+        }
+        return (new qtype_timeline())->make_question($data);
     }
 
     /**
@@ -331,6 +432,15 @@ class qtype_timeline_test_helper extends question_test_helper {
      */
     public function make_timeline_question_causal() {
         return self::make('causal');
+    }
+
+    /**
+     * Question object: schedule sample.
+     *
+     * @return qtype_timeline_question
+     */
+    public function make_timeline_question_schedule() {
+        return self::make('schedule');
     }
 
     /**

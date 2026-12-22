@@ -25,13 +25,16 @@
 
 declare(strict_types=1);
 
-use qtype_timeline\grading\card_result;
+use qtype_timeline\grading\response_classes;
 use qtype_timeline\local\axis;
 use qtype_timeline\local\card;
+use qtype_timeline\local\card_keys;
+use qtype_timeline\local\form_records;
 use qtype_timeline\local\grading_config;
 use qtype_timeline\local\link;
 use qtype_timeline\local\mode;
 use qtype_timeline\local\numbering;
+use qtype_timeline\local\orientation;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -64,11 +67,19 @@ class qtype_timeline extends question_type {
 
     /** @var string[] Grading rule fields on the form, stored in the gradingconfig JSON. */
     public const GRADING_FIELDS = ['falloff', 'lanemultiplier', 'orderfallback', 'ordercredit',
-        'labelmultiplier', 'transitive', 'transitivecredit', 'distractorpenalty'];
+        'labelmultiplier', 'transitive', 'transitivecredit', 'distractorpenalty', 'intervalscoring', 'axisscoring',
+        'graphscoring'];
+
+    /** @var string[] Card fields in Moodle XML, each read from and written to the form field "node" + name. */
+    public const XML_CARD_FIELDS = ['key', 'distractor', 'target', 'tolerance', 'targetend', 'endtolerance', 'lane', 'weight',
+        'layoutx', 'layouty'];
+
+    /** @var string[] Axis types an author can choose. */
+    public const AXIS_TYPES = [axis::TYPE_DATE, axis::TYPE_DATETIME, axis::TYPE_NUMERIC, axis::TYPE_STEPS];
 
     /** @var string[] Option fields stored as plain columns. */
     public const OPTION_FIELDS = ['timelinemode', 'axistype', 'axismin', 'axismax', 'axisunit',
-        'tickinterval', 'minortickinterval', 'snaptoticks', 'shufflecards'];
+        'tickinterval', 'minortickinterval', 'snaptoticks', 'orientation', 'shufflecards'];
 
     /**
      * Configured maximum number of cards.
@@ -103,7 +114,7 @@ class qtype_timeline extends question_type {
     #[\Override]
     public function save_defaults_for_new_questions(stdClass $fromform): void {
         parent::save_defaults_for_new_questions($fromform);
-        foreach (['timelinemode', 'axistype', 'snaptoticks', 'shufflecards'] as $name) {
+        foreach (['timelinemode', 'axistype', 'orientation', 'snaptoticks', 'shufflecards'] as $name) {
             if (isset($fromform->$name)) {
                 $this->set_default_value($name, (string)$fromform->$name);
             }
@@ -133,7 +144,7 @@ class qtype_timeline extends question_type {
         global $DB;
 
         $context = $question->context;
-        $mode = mode::clean($question->timelinemode ?? null);
+        $records = form_records::from_form($question);
         $transaction = $DB->start_delegated_transaction();
 
         // Options row.
@@ -146,151 +157,111 @@ class qtype_timeline extends question_type {
             $options->incorrectfeedback = '';
             $options->id = $DB->insert_record('qtype_timeline_options', $options);
         }
-        $options->timelinemode = $mode;
-        $options->axistype = $mode === mode::CAUSAL ? axis::TYPE_NONE
-            : (in_array($question->axistype ?? '', [axis::TYPE_DATE, axis::TYPE_NUMERIC, axis::TYPE_STEPS], true)
-                ? $question->axistype : axis::TYPE_NUMERIC);
-        foreach (['axismin', 'axismax', 'axisunit', 'tickinterval', 'minortickinterval'] as $field) {
-            $value = core_text::substr(trim((string)($question->$field ?? '')), 0, 30);
-            $options->$field = ($value === '' || $mode === mode::CAUSAL) ? null : $value;
+        foreach ((array)$records->options as $field => $value) {
+            $options->$field = $value;
         }
-        $options->snaptoticks = empty($question->snaptoticks) ? 0 : 1;
-        $options->shufflecards = empty($question->shufflecards) ? 0 : 1;
-        if ($mode === mode::HYBRID) {
-            $percent = max(0.0, min(100.0, (float)($question->axisweightpercent ?? 50)));
-            $options->axisweight = round($percent / 100, 5);
-            $options->causalweight = round(1 - $percent / 100, 5);
-        } else if ($mode === mode::CAUSAL) {
-            [$options->axisweight, $options->causalweight] = [0, 1];
-        } else {
-            [$options->axisweight, $options->causalweight] = [1, 0];
-        }
-        $labels = mode::has_edges($mode) ? self::clean_labels($question->relationtypes ?? '') : [];
-        $options->relationtypes = $labels ? json_encode($labels) : null;
-        $rules = [];
-        foreach (self::GRADING_FIELDS as $field) {
-            if (isset($question->$field) && $question->$field !== '') {
-                $rules[$field] = str_replace(',', '.', (string)$question->$field);
-            }
-        }
-        $options->gradingconfig = grading_config::from_array($rules)->to_json();
         $options = $this->save_combined_feedback_helper($options, $question, $context, true);
         $DB->update_record('qtype_timeline_options', $options);
 
-        // Lanes, matched to existing rows by position so ids stay stable.
-        $oldlanes = array_values($DB->get_records('qtype_timeline_lanes', ['questionid' => $question->id], 'sortorder, id'));
-        $laneids = [];
-        if (mode::has_lanes($mode)) {
-            $number = 0;
-            foreach (($question->lanelabel ?? []) as $row => $label) {
-                $label = core_text::substr(trim((string)$label), 0, 255);
-                if ($label === '' || $number >= self::MAX_LANES_LIMIT) {
-                    continue;
-                }
-                $number++;
-                $color = strtolower(trim((string)($question->lanecolor[$row] ?? '')));
-                $lane = array_shift($oldlanes) ?: (object)['questionid' => $question->id];
-                $lane->label = $label;
-                $lane->colorhex = preg_match('/^#[0-9a-f]{6}$/', $color) ? $color : null;
-                $lane->sortorder = $number;
-                if (empty($lane->id)) {
-                    $lane->id = $DB->insert_record('qtype_timeline_lanes', $lane);
-                } else {
-                    $DB->update_record('qtype_timeline_lanes', $lane);
-                }
-                // Form rows are 0-based, lane selects use 1-based row numbers.
-                $laneids[$row + 1] = (int)$lane->id;
-            }
-        }
-
-        // Cards.
-        $axis = axis::from_options($options);
-        $fs = get_file_storage();
-        $oldnodes = array_values($DB->get_records('qtype_timeline_nodes', ['questionid' => $question->id], 'sortorder, id'));
-        $nodeids = [];
-        $number = 0;
-        foreach (($question->nodetitle ?? []) as $row => $title) {
-            $title = core_text::substr(trim((string)$title), 0, 255);
-            if ($title === '' || $number >= self::MAX_CARDS_LIMIT) {
-                continue;
-            }
-            $number++;
-            $node = array_shift($oldnodes) ?: (object)['questionid' => $question->id, 'title' => $title];
-            if (empty($node->id)) {
-                $node->id = $DB->insert_record('qtype_timeline_nodes', $node);
-            }
-            $node->sortorder = $number;
-            $node->title = $title;
-            $node->isdistractor = empty($question->nodedistractor[$row]) ? 0 : 1;
-            $target = $axis->has_axis() && !$node->isdistractor
-                ? axis::parse_value($axis->type, (string)($question->nodetarget[$row] ?? '')) : null;
-            $node->targetpos = $target;
-            $tolerance = axis::parse_interval($axis->type, (string)($question->nodetolerance[$row] ?? ''));
-            $node->tolerance = $node->isdistractor ? 0 : ($tolerance ?? 0);
-            $lanerow = (int)($question->nodelane[$row] ?? 0);
-            $node->laneid = (!$node->isdistractor && isset($laneids[$lanerow])) ? $laneids[$lanerow] : null;
-            $weight = axis::parse_interval(axis::TYPE_NUMERIC, (string)($question->nodeweight[$row] ?? '1'));
-            $node->weight = $weight ?? 1;
-            foreach (['layoutx', 'layouty'] as $field) {
-                $raw = (string)($question->{'node' . $field}[$row] ?? '');
-                $node->$field = is_numeric($raw) ? round(max(0, min(1, (float)$raw)), 5) : null;
-            }
-            $node->content = $this->save_editor_field(
-                $question->nodecontent[$row] ?? '',
-                $context->id,
-                'nodecontent',
-                (int)$node->id,
-                $node->contentformat
-            );
-            $node->feedback = $this->save_editor_field(
-                $question->nodefeedback[$row] ?? '',
-                $context->id,
-                'nodefeedback',
-                (int)$node->id,
-                $node->feedbackformat
-            );
-            $DB->update_record('qtype_timeline_nodes', $node);
-            $nodeids[$row + 1] = (int)$node->id;
-        }
+        $laneids = $this->save_lanes((int)$question->id, $records->lanes);
+        $nodeids = $this->save_nodes((int)$question->id, $context->id, $records->nodes, $laneids);
 
         // Arrows are simple rows without files: replace them.
         $DB->delete_records('qtype_timeline_edges', ['questionid' => $question->id]);
-        foreach ($oldnodes as $oldnode) {
-            $fs->delete_area_files($context->id, 'qtype_timeline', 'nodecontent', $oldnode->id);
-            $fs->delete_area_files($context->id, 'qtype_timeline', 'nodefeedback', $oldnode->id);
-            $DB->delete_records('qtype_timeline_nodes', ['id' => $oldnode->id]);
-        }
-        foreach ($oldlanes as $oldlane) {
-            $DB->delete_records('qtype_timeline_lanes', ['id' => $oldlane->id]);
-        }
-        if (mode::has_edges($mode)) {
-            $seen = [];
-            foreach (($question->edgefrom ?? []) as $row => $fromrow) {
-                $from = $nodeids[(int)$fromrow] ?? null;
-                $to = $nodeids[(int)($question->edgeto[$row] ?? 0)] ?? null;
-                if (!$from || !$to || $from === $to || isset($seen[$from . '>' . $to])) {
-                    continue;
-                }
-                $seen[$from . '>' . $to] = true;
-                $label = trim((string)($question->edgelabel[$row] ?? ''));
-                $weight = axis::parse_interval(axis::TYPE_NUMERIC, (string)($question->edgeweight[$row] ?? '1'));
-                $DB->insert_record('qtype_timeline_edges', (object)[
-                    'questionid' => $question->id,
-                    'fromnodeid' => $from,
-                    'tonodeid' => $to,
-                    'relationshiptype' => in_array($label, $labels, true) ? $label : null,
-                    'weight' => $weight ?? 1,
-                    'feedback' => core_text::substr(trim(clean_param(
-                        (string)($question->edgefeedback[$row] ?? ''),
-                        PARAM_TEXT
-                    )), 0, 1000) ?: null,
-                ]);
-            }
+        foreach ($records->edges as $edge) {
+            $DB->insert_record('qtype_timeline_edges', (object)[
+                'questionid' => $question->id,
+                'fromnodeid' => $nodeids[$edge->fromrow],
+                'tonodeid' => $nodeids[$edge->torow],
+                'relationshiptype' => $edge->relationshiptype,
+                'weight' => $edge->weight,
+                'feedback' => $edge->feedback,
+            ]);
         }
 
         $this->save_hints($question, true);
         $transaction->allow_commit();
         return true;
+    }
+
+    /**
+     * Saves the lanes, reusing existing rows by position so ids stay stable.
+     *
+     * @param int $questionid Question id.
+     * @param array $lanes Lanes by form row, from {@see form_records}.
+     * @return int[] Lane ids by form row.
+     */
+    protected function save_lanes(int $questionid, array $lanes): array {
+        global $DB;
+        $oldlanes = array_values($DB->get_records('qtype_timeline_lanes', ['questionid' => $questionid], 'sortorder, id'));
+        $laneids = [];
+        foreach ($lanes as $row => $lane) {
+            $record = array_shift($oldlanes) ?: (object)['questionid' => $questionid];
+            $record->label = $lane->label;
+            $record->colorhex = $lane->colorhex;
+            $record->sortorder = $lane->sortorder;
+            if (empty($record->id)) {
+                $record->id = $DB->insert_record('qtype_timeline_lanes', $record);
+            } else {
+                $DB->update_record('qtype_timeline_lanes', $record);
+            }
+            $laneids[$row] = (int)$record->id;
+        }
+        foreach ($oldlanes as $oldlane) {
+            $DB->delete_records('qtype_timeline_lanes', ['id' => $oldlane->id]);
+        }
+        return $laneids;
+    }
+
+    /**
+     * Saves the cards with their files, reusing existing rows by position.
+     *
+     * @param int $questionid Question id.
+     * @param int $contextid Question context id.
+     * @param array $nodes Cards by form row, from {@see form_records}.
+     * @param int[] $laneids Lane ids by form row.
+     * @return int[] Card ids by form row.
+     */
+    protected function save_nodes(int $questionid, int $contextid, array $nodes, array $laneids): array {
+        global $DB;
+        $oldnodes = array_values($DB->get_records('qtype_timeline_nodes', ['questionid' => $questionid], 'sortorder, id'));
+        $nodeids = [];
+        foreach ($nodes as $row => $values) {
+            $node = array_shift($oldnodes)
+                ?: (object)['questionid' => $questionid, 'title' => $values->title, 'cardkey' => $values->cardkey];
+            if (empty($node->id)) {
+                $node->id = $DB->insert_record('qtype_timeline_nodes', $node);
+            }
+            foreach ((array)$values as $field => $value) {
+                if (!in_array($field, ['lanerow', 'contentfield', 'feedbackfield'], true)) {
+                    $node->$field = $value;
+                }
+            }
+            $node->laneid = $values->lanerow ? ($laneids[$values->lanerow] ?? null) : null;
+            $node->content = $this->save_editor_field(
+                $values->contentfield,
+                $contextid,
+                'nodecontent',
+                (int)$node->id,
+                $node->contentformat
+            );
+            $node->feedback = $this->save_editor_field(
+                $values->feedbackfield,
+                $contextid,
+                'nodefeedback',
+                (int)$node->id,
+                $node->feedbackformat
+            );
+            $DB->update_record('qtype_timeline_nodes', $node);
+            $nodeids[$row] = (int)$node->id;
+        }
+        $fs = get_file_storage();
+        foreach ($oldnodes as $oldnode) {
+            $fs->delete_area_files($contextid, 'qtype_timeline', 'nodecontent', $oldnode->id);
+            $fs->delete_area_files($contextid, 'qtype_timeline', 'nodefeedback', $oldnode->id);
+            $DB->delete_records('qtype_timeline_nodes', ['id' => $oldnode->id]);
+        }
+        return $nodeids;
     }
 
     /**
@@ -373,6 +344,7 @@ class qtype_timeline extends question_type {
         $question->incompatible = !empty($options->incompatible);
         $question->timelinemode = mode::clean($options->timelinemode ?? null);
         $question->axis = axis::from_options($options);
+        $question->orientation = orientation::clean($options->orientation ?? null);
         $question->gradingconfig = grading_config::from_json($options->gradingconfig ?? null);
         $question->axisweight = (float)($options->axisweight ?? 1);
         $question->causalweight = (float)($options->causalweight ?? 0);
@@ -466,29 +438,31 @@ class qtype_timeline extends question_type {
     #[\Override]
     public function get_possible_responses($questiondata) {
         $question = $this->make_question($questiondata);
+        $hasaxis = mode::has_axis($question->timelinemode);
         $parts = [];
         foreach ($question->cards as $number => $card) {
-            if ($card->isdistractor) {
-                $statuses = [card_result::DISTRACTOR_OK => 1.0, card_result::DISTRACTOR_PLACED => 0.0];
-            } else if (mode::has_axis($question->timelinemode)) {
-                $statuses = [card_result::CORRECT => 1.0, card_result::NEAR => 0.5, card_result::ORDERED => 0.4,
-                    card_result::INCORRECT => 0.0, card_result::UNPLACED => 0.0];
-            } else {
-                $statuses = ['placed' => 1.0, card_result::UNPLACED => 0.0];
-            }
             $parts[$number] = [];
-            foreach ($statuses as $status => $fraction) {
-                $parts[$number][$status] = new question_possible_response(
-                    format_string($card->title) . ': ' . get_string('status' . $status, 'qtype_timeline'),
+            foreach (response_classes::card_classes($card, $hasaxis) as $class => $fraction) {
+                $parts[$number][$class] = new question_possible_response(
+                    format_string($card->title) . ': ' . get_string('class' . $class, 'qtype_timeline'),
                     $fraction
                 );
             }
         }
         if (mode::has_edges($question->timelinemode)) {
-            $parts[0] = [];
-            foreach (['all' => 1.0, 'most' => 0.75, 'some' => 0.25, 'none' => 0.0] as $bucket => $fraction) {
-                $parts[0][$bucket] = new question_possible_response(
-                    get_string('connections' . $bucket, 'qtype_timeline'),
+            foreach (array_values($question->links) as $index => $link) {
+                $arrow = $question->describe_edge($link->from, $link->to, $link->label);
+                $part = response_classes::arrow_part($index);
+                foreach (response_classes::arrow_classes() as $class => $fraction) {
+                    $parts[$part][$class] = new question_possible_response(
+                        $arrow . ': ' . get_string('classarrow' . $class, 'qtype_timeline'),
+                        $fraction
+                    );
+                }
+            }
+            foreach (response_classes::extra_classes() as $class => $fraction) {
+                $parts[response_classes::EXTRA_PART][$class] = new question_possible_response(
+                    get_string('classextra' . $class, 'qtype_timeline'),
                     $fraction
                 );
             }
@@ -519,7 +493,11 @@ class qtype_timeline extends question_type {
             $data->nodedistractor[$row] = (int)$node->isdistractor;
             $data->nodetarget[$row] = ($node->targetpos !== null && $node->targetpos !== '')
                 ? $axis->format_input((float)$node->targetpos) : '';
-            $data->nodetolerance[$row] = axis::format_number((float)$node->tolerance, 6);
+            $data->nodetolerance[$row] = $axis->format_distance_input((float)$node->tolerance);
+            $end = $node->targetend ?? null;
+            $data->nodetargetend[$row] = ($end !== null && $end !== '') ? $axis->format_input((float)$end) : '';
+            $data->nodeendtolerance[$row] = $data->nodetargetend[$row] === ''
+                ? '' : $axis->format_distance_input((float)($node->endtolerance ?? 0));
             $data->nodelane[$row] = $node->laneid ? ($lanerows[(int)$node->laneid] ?? 0) : 0;
             $data->nodeweight[$row] = axis::format_number((float)$node->weight, 7);
             $data->nodelayoutx[$row] = $node->layoutx === null || $node->layoutx === '' ? ''
@@ -527,6 +505,7 @@ class qtype_timeline extends question_type {
             $data->nodelayouty[$row] = $node->layouty === null || $node->layouty === '' ? ''
                 : axis::format_number((float)$node->layouty, 5);
             $data->nodefeedback[$row] = ['text' => (string)($node->feedback ?? ''), 'format' => (int)$node->feedbackformat];
+            $data->nodekey[$row] = card_keys::clean($node->cardkey ?? '') ?: (string)($row + 1);
             $data->nodeid[$row] = (int)$node->id;
             $noderows[(int)$node->id] = $row + 1;
         }
@@ -541,7 +520,14 @@ class qtype_timeline extends question_type {
         $data->relationtypes = is_array($labels) ? implode("\n", $labels) : '';
         $rules = grading_config::from_json($options->gradingconfig ?? null)->to_array();
         foreach ($rules as $key => $value) {
-            $data->$key = is_bool($value) ? (int)$value : axis::format_number((float)$value, 6);
+            if (is_string($value)) {
+                $data->$key = $value;
+            } else {
+                $data->$key = is_bool($value) ? (int)$value : axis::format_number((float)$value, 6);
+            }
+        }
+        if ($axis->type === axis::TYPE_DATETIME) {
+            $data->falloff = $axis->format_distance_input((float)$rules['falloff']);
         }
         $data->axisweightpercent = axis::format_number(100 * (float)($options->axisweight ?? 0.5), 2);
         return $data;
@@ -578,7 +564,7 @@ class qtype_timeline extends question_type {
             $out .= $format->writetext($form->nodecontent[$row]['text'], 4);
             $out .= $format->write_files($fs->get_area_files($contextid, 'qtype_timeline', 'nodecontent', $nodeid));
             $out .= "      </content>\n";
-            foreach (['distractor', 'target', 'tolerance', 'lane', 'weight', 'layoutx', 'layouty'] as $field) {
+            foreach (self::XML_CARD_FIELDS as $field) {
                 $out .= "      <{$field}>" . $format->xml_escape((string)$form->{'node' . $field}[$row]) . "</{$field}>\n";
             }
             $out .= '      <feedback ' . $format->format($form->nodefeedback[$row]['format']) . ">\n";
@@ -594,6 +580,40 @@ class qtype_timeline extends question_type {
         }
         $out .= $format->write_combined_feedback($options, $question->id, $contextid);
         return $out;
+    }
+
+    /**
+     * Tells the author during an import which cards cannot reach their target because of snapping.
+     *
+     * The message is printed here because the import stops at the first question whose save returns a notice.
+     *
+     * @param stdClass $question Imported question in the shape of the form data.
+     */
+    private function warn_about_unreachable_cards(stdClass $question): void {
+        global $OUTPUT;
+        $axis = axis::from_options($question);
+        $titles = [];
+        foreach ($question->nodetitle ?? [] as $row => $title) {
+            if (!empty($question->nodedistractor[$row])) {
+                continue;
+            }
+            $target = axis::parse_value($axis->type, (string)$question->nodetarget[$row]);
+            $tolerance = axis::parse_interval($axis->type, (string)$question->nodetolerance[$row]) ?? 0.0;
+            $end = axis::parse_value($axis->type, (string)($question->nodetargetend[$row] ?? ''));
+            $endtolerance = axis::parse_interval($axis->type, (string)($question->nodeendtolerance[$row] ?? '')) ?? 0.0;
+            if (
+                ($target !== null && !$axis->is_reachable($target, $tolerance))
+                || ($target !== null && $end !== null && !$axis->is_reachable($end, $endtolerance))
+            ) {
+                $titles[] = s($title);
+            }
+        }
+        if ($titles) {
+            echo $OUTPUT->notification(get_string('importunreachable', 'qtype_timeline', [
+                'question' => s($question->name),
+                'cards' => implode(', ', $titles),
+            ]), 'warning');
+        }
     }
 
     #[\Override]
@@ -626,7 +646,8 @@ class qtype_timeline extends question_type {
         foreach ($format->getpath($data, ['#', 'card'], []) as $row => $card) {
             $qo->nodetitle[$row] = $format->getpath($card, ['#', 'title', 0, '#'], '');
             $qo->nodecontent[$row] = $format->import_text_with_files($card, ['#', 'content', 0], '', 'html');
-            foreach (['distractor', 'target', 'tolerance', 'lane', 'weight', 'layoutx', 'layouty'] as $field) {
+            // Files from 1.1 and earlier have no card ends: those cards mark single points.
+            foreach (self::XML_CARD_FIELDS as $field) {
                 $qo->{'node' . $field}[$row] = $format->getpath($card, ['#', $field, 0, '#'], '');
             }
             $qo->nodefeedback[$row] = $format->import_text_with_files($card, ['#', 'feedback', 0], '', 'html');
@@ -638,6 +659,7 @@ class qtype_timeline extends question_type {
             $qo->edgeweight[$row] = $format->getpath($edge, ['#', 'weight', 0, '#'], '1');
             $qo->edgefeedback[$row] = $format->getpath($edge, ['#', 'feedback', 0, '#'], '');
         }
+        $this->warn_about_unreachable_cards($qo);
         $format->import_combined_feedback($qo, $data, true);
         $format->import_hints($qo, $data, true, true, $format->get_format($qo->questiontextformat));
         return $qo;

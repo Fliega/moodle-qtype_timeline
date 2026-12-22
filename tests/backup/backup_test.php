@@ -79,12 +79,15 @@ final class backup_test extends \advanced_testcase {
      * @return array Quiz, module context and question ids by sample name.
      */
     private function create_quiz(\stdClass $course): array {
-        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id, 'sumgrades' => 4]);
+        $quiz = $this->getDataGenerator()->create_module('quiz', [
+            'course' => $course->id,
+            'sumgrades' => count(\qtype_timeline_test_helper::SAMPLES),
+        ]);
         $context = context_module::instance($quiz->cmid);
         $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
         $category = $generator->create_question_category(['contextid' => $context->id]);
         $ids = [];
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $ids[$which] = (int)$generator->create_question('timeline', $which, ['category' => $category->id])->id;
             quiz_add_quiz_question($ids[$which], $quiz);
         }
@@ -151,7 +154,7 @@ final class backup_test extends \advanced_testcase {
 
         $newcontext = context_module::instance($this->duplicate($course, (int)$quiz->cmid));
         $newids = $this->ids_by_name($newcontext);
-        $this->assertCount(4, $newids);
+        $this->assertCount(count(\qtype_timeline_test_helper::SAMPLES), $newids);
         foreach ($ids as $which => $id) {
             $newid = $newids[\qtype_timeline_test_helper::spec($which)['name']];
             $this->assertNotSame($id, $newid);
@@ -164,6 +167,7 @@ final class backup_test extends \advanced_testcase {
         // References point at the copied rows, not at the originals.
         $newid = $newids[\qtype_timeline_test_helper::spec('swimlane')['name']];
         $newnodes = array_values($DB->get_records('qtype_timeline_nodes', ['questionid' => $newid], 'sortorder'));
+        $this->assertSame(array_column($nodes, 'cardkey'), array_column($newnodes, 'cardkey'));
         $this->assertTrue($DB->record_exists('qtype_timeline_lanes', ['id' => $newnodes[0]->laneid, 'questionid' => $newid]));
         foreach (['nodecontent', 'nodefeedback'] as $area) {
             $file = get_file_storage()->get_file(
@@ -245,7 +249,7 @@ final class backup_test extends \advanced_testcase {
             );
         }
         $restored->regrade_all_questions();
-        $this->assertEqualsWithDelta(4.0, (float)$restored->get_total_mark(), 1e-6);
+        $this->assertEqualsWithDelta(count(\qtype_timeline_test_helper::SAMPLES), (float)$restored->get_total_mark(), 1e-6);
         $this->assertNotEmpty(context_course::instance($newcourseid));
     }
 
@@ -261,14 +265,15 @@ final class backup_test extends \advanced_testcase {
         $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
         $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
         $category = $generator->create_question_category();
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $question = $generator->create_question('timeline', $which, ['category' => $category->id]);
             quiz_add_quiz_question($question->id, $quiz);
         }
 
         $this->duplicate($course, (int)$quiz->cmid);
-        $this->assertSame(4, $DB->count_records('question', ['qtype' => 'timeline']));
-        $this->assertSame(4, $DB->count_records('qtype_timeline_options'));
+        $count = count(\qtype_timeline_test_helper::SAMPLES);
+        $this->assertSame($count, $DB->count_records('question', ['qtype' => 'timeline']));
+        $this->assertSame($count, $DB->count_records('qtype_timeline_options'));
         $this->assertSame(3, $DB->count_records('qtype_timeline_lanes'));
     }
 
@@ -284,5 +289,25 @@ final class backup_test extends \advanced_testcase {
         numbering::apply($options);
         $this->assertSame([1, 0], array_column($options->nodes, 'lanenumber'));
         $this->assertSame([2, 0], [$options->edges[0]->fromnumber, $options->edges[0]->tonumber]);
+    }
+
+    /**
+     * Backups made before orientation and card ends existed restore as horizontal, with cards that mark points.
+     */
+    public function test_convert_backup_without_orientation(): void {
+        $data = \restore_qtype_timeline_plugin::convert_backup_to_questiondata([
+            'qtype' => 'timeline',
+            'name' => 'Old',
+            'plugin_qtype_timeline_question' => [
+                'timeline' => [['timelinemode' => 'scale', 'axistype' => 'date']],
+                'nodes' => ['node' => [['id' => 5, 'laneid' => null]]],
+            ],
+        ]);
+        $this->assertSame('horizontal', $data->options->orientation);
+        $this->assertCount(1, $data->options->nodes);
+        $this->assertNull($data->options->nodes[0]->targetend);
+        $this->assertSame('0.000000', $data->options->nodes[0]->endtolerance);
+        $this->assertSame('0', $data->options->nodes[0]->cardkey);
+        $this->assertSame([], $data->options->edges);
     }
 }

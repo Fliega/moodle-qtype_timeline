@@ -25,15 +25,18 @@
 
 declare(strict_types=1);
 
-use qtype_timeline\grading\card_result;
 use qtype_timeline\grading\edge_result;
 use qtype_timeline\grading\grade_result;
 use qtype_timeline\grading\grader;
+use qtype_timeline\grading\response_classes;
+use qtype_timeline\grading\scoring;
 use qtype_timeline\local\axis;
 use qtype_timeline\local\card;
+use qtype_timeline\local\card_keys;
 use qtype_timeline\local\grading_config;
 use qtype_timeline\local\link;
 use qtype_timeline\local\mode;
+use qtype_timeline\local\orientation;
 use qtype_timeline\local\response;
 
 defined('MOODLE_INTERNAL') || die();
@@ -55,6 +58,9 @@ class qtype_timeline_question extends question_graded_automatically {
 
     /** @var axis Axis of the question. */
     public axis $axis;
+
+    /** @var string Direction of the axis, see {@see orientation}. */
+    public string $orientation = orientation::HORIZONTAL;
 
     /** @var grading_config Grading rules. */
     public grading_config $gradingconfig;
@@ -102,6 +108,12 @@ class qtype_timeline_question extends question_graded_automatically {
     /** @var array<string, grade_result> Grading results cached per response for this request. */
     protected array $gradecache = [];
 
+    /**
+     * @var array<string, int[]> Card number maps of a regraded attempt, keyed by the numbering signature of the
+     *     responses they apply to ('' for responses without one). Each maps old card numbers to current ones.
+     */
+    protected array $cardmaps = [];
+
     #[\Override]
     public function start_attempt(question_attempt_step $step, $variant) {
         $order = array_keys($this->cards);
@@ -123,6 +135,37 @@ class qtype_timeline_question extends question_graded_automatically {
             }
         }
         $this->cardorder = $order;
+        $this->cardmaps = self::decode_card_maps((string)$step->get_qt_var('_cardmap'));
+    }
+
+    /**
+     * Reads the card number maps stored in the first step of a regraded attempt.
+     *
+     * @param string $json Stored JSON.
+     * @return array<string, int[]>
+     */
+    protected static function decode_card_maps(string $json): array {
+        $data = $json === '' ? null : json_decode($json, true);
+        $maps = [];
+        foreach (is_array($data) ? $data : [] as $signature => $map) {
+            if (!is_array($map)) {
+                continue;
+            }
+            $maps[(string)$signature] = [];
+            foreach ($map as $old => $new) {
+                $maps[(string)$signature][(int)$old] = (int)$new;
+            }
+        }
+        return $maps;
+    }
+
+    /**
+     * Signature of the card numbering of this version, sent along with every response.
+     *
+     * @return string
+     */
+    public function get_numbering(): string {
+        return card_keys::signature(array_map(fn(card $card) => $card->key, $this->cards));
     }
 
     #[\Override]
@@ -131,13 +174,60 @@ class qtype_timeline_question extends question_graded_automatically {
         if ($basemessage) {
             return $basemessage;
         }
-        if (count($otherversion->cards) !== count($this->cards)) {
-            return get_string('regradeissuenumcardschanged', 'qtype_timeline');
-        }
+        // Cards may be added, removed or reordered: they are matched by key. A new mode changes what a response means.
         if ($otherversion->timelinemode !== $this->timelinemode) {
             return get_string('regradeissuemodechanged', 'qtype_timeline');
         }
         return null;
+    }
+
+    /**
+     * Prepares an attempt at another version for regrading with this one.
+     *
+     * Core replays the later steps with their submitted data unchanged, so
+     * the responses keep the card numbers of the version they were saved
+     * with. The map from those numbers to the current ones goes into the
+     * first step as "_cardmap", one map per numbering signature, and
+     * {@see self::parse_response()} applies it. Responses saved from now on
+     * carry the current signature and are not mapped. Cards that are gone
+     * drop out of old responses; new cards start in the bank.
+     *
+     * @param question_attempt_step $oldstep First step of the attempt at the other version.
+     * @param question_definition $oldquestion The other version.
+     * @return array Data for the first step of the regraded attempt.
+     */
+    #[\Override]
+    public function update_attempt_state_data_for_new_version(
+        question_attempt_step $oldstep,
+        question_definition $oldquestion
+    ) {
+        $data = parent::update_attempt_state_data_for_new_version($oldstep, $oldquestion);
+        $step = card_keys::map(
+            array_map(fn(card $card) => $card->key, $oldquestion->cards),
+            array_map(fn(card $card) => $card->key, $this->cards)
+        );
+        $order = [];
+        foreach (explode(',', (string)($data['_order'] ?? '')) as $number) {
+            if (isset($step[(int)$number])) {
+                $order[] = $step[(int)$number];
+            }
+        }
+        $data['_order'] = implode(',', $order);
+
+        $earlier = self::decode_card_maps((string)($data['_cardmap'] ?? ''));
+        if (!$earlier && card_keys::is_identity($step, count($oldquestion->cards), count($this->cards))) {
+            unset($data['_cardmap']);
+            return $data;
+        }
+        $maps = [];
+        foreach ($earlier as $signature => $map) {
+            $maps[$signature] = card_keys::compose($map, $step);
+        }
+        $maps[$oldquestion->get_numbering()] = $step;
+        // Responses without a signature were saved with the numbering the attempt started with.
+        $maps[''] = $maps[''] ?? $step;
+        $data['_cardmap'] = json_encode(array_map(fn(array $map) => (object)$map, $maps));
+        return $data;
     }
 
     /**
@@ -151,7 +241,7 @@ class qtype_timeline_question extends question_graded_automatically {
 
     #[\Override]
     public function get_expected_data() {
-        return ['answer' => PARAM_RAW];
+        return ['answer' => PARAM_RAW, 'numbering' => PARAM_ALPHANUM];
     }
 
     /**
@@ -168,7 +258,63 @@ class qtype_timeline_question extends question_graded_automatically {
             $this->axis,
             count($this->relationtypes),
             mode::has_edges($this->timelinemode),
+            $this->get_duration_cards(),
+            $this->card_map_for($response),
         );
+    }
+
+    /**
+     * The card number map a response needs, null when it uses the current numbering.
+     *
+     * @param array $response Response data.
+     * @return int[]|null
+     */
+    protected function card_map_for(array $response): ?array {
+        if (!$this->cardmaps) {
+            return null;
+        }
+        $numbering = (string)($response['numbering'] ?? '');
+        if ($numbering === $this->get_numbering()) {
+            return null;
+        }
+        return $this->cardmaps[$numbering] ?? null;
+    }
+
+    /**
+     * Response data for a response object, marked with the current numbering.
+     *
+     * @param response $response Response.
+     * @return array Empty for an empty response.
+     */
+    protected function response_data(response $response): array {
+        $json = $response->to_json();
+        return $json === '' ? [] : ['answer' => $json, 'numbering' => $this->get_numbering()];
+    }
+
+    /**
+     * Numbers of the cards that stand for a period.
+     *
+     * @return int[]
+     */
+    public function get_duration_cards(): array {
+        if (!mode::has_axis($this->timelinemode)) {
+            return [];
+        }
+        return array_keys(array_filter($this->cards, fn(card $card) => $card->is_duration()));
+    }
+
+    /**
+     * Text for a placed value, or for a period such as "08:00 – 09:30".
+     *
+     * @param array $place Placement.
+     * @return string
+     */
+    public function format_place(array $place): string {
+        $text = $this->axis->format_value($place['x']);
+        if (($place['x2'] ?? null) !== null) {
+            $text = get_string('period', 'qtype_timeline', ['start' => $text, 'end' => $this->axis->format_value($place['x2'])]);
+        }
+        return $text;
     }
 
     /**
@@ -187,8 +333,9 @@ class qtype_timeline_question extends question_graded_automatically {
                     continue;
                 }
                 $placements[$card->number] = [
-                    'x' => $card->target,
+                    'x' => $this->axis->answer_value($card->target, $card->tolerance),
                     'lane' => $uselanes ? ($card->lane ?? 1) : null,
+                    'x2' => $card->is_duration() ? $this->axis->answer_value($card->targetend, $card->endtolerance) : null,
                 ];
             } else {
                 // Cards without an author layout are spread in a grid.
@@ -211,8 +358,7 @@ class qtype_timeline_question extends question_graded_automatically {
 
     #[\Override]
     public function get_correct_response() {
-        $json = $this->get_correct_response_object()->to_json();
-        return $json === '' ? [] : ['answer' => $json];
+        return $this->response_data($this->get_correct_response_object());
     }
 
     #[\Override]
@@ -237,7 +383,7 @@ class qtype_timeline_question extends question_graded_automatically {
             }
             $title = $this->cards[$number]->title;
             if ($this->axis->has_axis()) {
-                $text = $title . ': ' . $this->axis->format_value($place['x']);
+                $text = $title . ': ' . $this->format_place($place);
                 if ($place['lane'] !== null && isset($this->lanes[$place['lane']])) {
                     $text .= ' (' . $this->lanes[$place['lane']]->label . ')';
                 }
@@ -373,8 +519,7 @@ class qtype_timeline_question extends question_graded_automatically {
                 }
             }
         }
-        $json = $parsed->filtered($keepcards, $keepedges)->to_json();
-        return $json === '' ? [] : ['answer' => $json];
+        return $this->response_data($parsed->filtered($keepcards, $keepedges));
     }
 
     #[\Override]
@@ -384,35 +529,32 @@ class qtype_timeline_question extends question_graded_automatically {
         $classified = [];
         foreach ($this->cards as $number => $card) {
             $cardresult = $result->axis?->cards[$number] ?? null;
-            if ($cardresult) {
-                $status = $cardresult->status;
-                $fraction = $cardresult->score;
-            } else {
-                $placed = (bool)$parsed->get_placement($number);
-                if ($card->isdistractor) {
-                    $status = $placed ? card_result::DISTRACTOR_PLACED : card_result::DISTRACTOR_OK;
-                    $fraction = $placed ? 0.0 : 1.0;
-                } else {
-                    $status = $placed ? 'placed' : card_result::UNPLACED;
-                    $fraction = $placed ? 1.0 : 0.0;
-                }
-            }
+            $class = response_classes::card_class($card, $cardresult, (bool)$parsed->get_placement($number));
+            $fraction = $cardresult ? $cardresult->score : response_classes::card_classes($card, false)[$class] ?? 0.0;
             $classified[$number] = new question_classified_response(
-                $status,
-                get_string('status' . $status, 'qtype_timeline'),
+                $class,
+                get_string('class' . $class, 'qtype_timeline'),
                 $fraction
             );
         }
         if ($result->topology) {
-            $f1 = $result->topology->score;
-            $bucket = $f1 >= 1 ? 'all' : ($f1 >= 0.5 ? 'most' : ($f1 > 0 ? 'some' : 'none'));
-            $classified[0] = new question_classified_response(
-                $bucket,
-                get_string('connections' . $bucket, 'qtype_timeline'),
-                $f1
-            );
+            foreach (response_classes::arrow_parts($this->links, $result->topology, $parsed) as $part => [$class, $fraction]) {
+                $stringid = ($part === response_classes::EXTRA_PART ? 'classextra' : 'classarrow') . $class;
+                $classified[$part] = new question_classified_response($class, get_string($stringid, 'qtype_timeline'), $fraction);
+            }
         }
         return $classified;
+    }
+
+    /**
+     * Names of the scoring strategies this question asks for that this site does not know.
+     *
+     * Such questions are graded with the default strategy.
+     *
+     * @return string[]
+     */
+    public function get_unknown_scoring(): array {
+        return scoring::unknown($this->gradingconfig, $this->timelinemode);
     }
 
     #[\Override]

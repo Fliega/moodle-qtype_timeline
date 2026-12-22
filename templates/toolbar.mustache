@@ -17,7 +17,7 @@
 {{!
     @template qtype_timeline/toolbar
 
-    Zoom, arrow and help controls shared by the student and author canvases.
+    Zoom, undo, arrow and help controls shared by the student and author canvases.
 
     @copyright  2026 Fliega {@link https://github.com/Fliega}
     @author     Fliega
@@ -27,12 +27,14 @@
     * hasedges - Whether arrow tools are shown.
     * editable - Whether the user can change the canvas.
     * author - Whether this is the author editor.
+    * hasperiods - Whether cards with an end can be on the canvas.
 
     Example context (json):
     {
         "hasedges": true,
         "editable": true,
-        "author": false
+        "author": false,
+        "hasperiods": true
     }
 }}
 <div class="qtype_timeline-toolbar d-flex flex-wrap align-items-center gap-2 mb-2" role="toolbar" aria-label="{{#str}}toolbar, qtype_timeline{{/str}}">
@@ -42,6 +44,10 @@
         <button type="button" class="btn btn-outline-secondary" data-region="zoomin" aria-label="{{#str}}zoomin, qtype_timeline{{/str}}" title="{{#str}}zoomin, qtype_timeline{{/str}}">+</button>
     </div>
     {{#editable}}
+    <div class="btn-group btn-group-sm" role="group" aria-label="{{#str}}history, qtype_timeline{{/str}}">
+        <button type="button" class="btn btn-outline-secondary" data-region="undo" disabled>{{#str}}undo, qtype_timeline{{/str}}</button>
+        <button type="button" class="btn btn-outline-secondary" data-region="redo" disabled>{{#str}}redo, qtype_timeline{{/str}}</button>
+    </div>
     <div class="qtype_timeline-tools" data-region="edgetools"{{^hasedges}} hidden{{/hasedges}}>
         <button type="button" class="btn btn-outline-primary btn-sm" data-region="connect" aria-pressed="false">{{#str}}connectmode, qtype_timeline{{/str}}</button>
         <span class="qtype_timeline-tools" data-region="labelgroup" hidden>
@@ -64,7 +70,9 @@
         <li>{{#str}}keyhelplanes, qtype_timeline{{/str}}</li>
         {{#hasedges}}<li>{{#str}}keyhelpconnect, qtype_timeline{{/str}}</li>{{/hasedges}}
         <li>{{#str}}keyhelpremove, qtype_timeline{{/str}}</li>
+        {{#hasperiods}}<li>{{#str}}keyhelpend, qtype_timeline{{/str}}</li>{{/hasperiods}}
         {{#author}}<li>{{#str}}keyhelptolerance, qtype_timeline{{/str}}</li>{{/author}}
+        <li>{{#str}}keyhelpundo, qtype_timeline{{/str}}</li>
         <li>{{#str}}keyhelpzoom, qtype_timeline{{/str}}</li>
     </ul>
 </details>

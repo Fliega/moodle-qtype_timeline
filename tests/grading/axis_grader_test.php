@@ -135,4 +135,65 @@ final class axis_grader_test extends \advanced_testcase {
         $this->assertSame(card_result::INCORRECT, $result->cards[2]->status);
         $this->assertSame(card_result::ORDERED, $result->cards[3]->status);
     }
+
+    /**
+     * Periods are scored by both ends, or by overlap.
+     */
+    public function test_periods(): void {
+        $this->resetAfterTest();
+        $axis = new axis('datetime', 480, 1080, 60, 15, '', true);
+        $cards = [
+            1 => new card(1, 11, 'Workshop', target: 600, tolerance: 15, targetend: 720, endtolerance: 15),
+            2 => new card(2, 12, 'Release', target: 960),
+        ];
+        $ends = new axis_grader($axis, new grading_config(falloff: 60), false);
+        $overlap = new axis_grader($axis, new grading_config(falloff: 60, intervalscoring: 'overlap'), false);
+
+        // Within both tolerances: full credit either way.
+        $right = response::from_parts([1 => ['x' => 615, 'x2' => 705], 2 => ['x' => 960]]);
+        foreach ([$ends, $overlap] as $grader) {
+            $result = $grader->grade($cards, $right);
+            $this->assertSame(card_result::CORRECT, $result->cards[1]->status);
+            $this->assertEqualsWithDelta(1.0, $result->score, 1e-9);
+            $this->assertEqualsWithDelta(15.0, $result->cards[1]->delta, 1e-9);
+            $this->assertEqualsWithDelta(-15.0, $result->cards[1]->enddelta, 1e-9);
+            $this->assertNull($result->cards[2]->enddelta);
+        }
+
+        // Start right, end 45 minutes late: 30 beyond the tolerance of a falloff of 60.
+        $late = response::from_parts([1 => ['x' => 600, 'x2' => 765]]);
+        $result = $ends->grade($cards, $late);
+        $this->assertSame(card_result::NEAR, $result->cards[1]->status);
+        $this->assertEqualsWithDelta((1 + 0.5) / 2, $result->cards[1]->score, 1e-9);
+        $this->assertEqualsWithDelta(45.0, $result->cards[1]->enddelta, 1e-9);
+        // Overlap: 120 of 165 minutes.
+        $this->assertEqualsWithDelta(120 / 165, $overlap->grade($cards, $late)->cards[1]->score, 1e-9);
+
+        // No overlap at all.
+        $apart = response::from_parts([1 => ['x' => 840, 'x2' => 900]]);
+        $this->assertSame(card_result::INCORRECT, $overlap->grade($cards, $apart)->cards[1]->status);
+        $this->assertEqualsWithDelta(0.0, $ends->grade($cards, $apart)->cards[1]->score, 1e-9);
+
+        // A response from before periods existed ends where it starts.
+        $point = response::from_parts([1 => ['x' => 600]]);
+        $this->assertEqualsWithDelta(0.5 * (1 + 0), $ends->grade($cards, $point)->cards[1]->score, 1e-9);
+        $this->assertEqualsWithDelta(0.0, $overlap->grade($cards, $point)->cards[1]->score, 1e-9);
+        $this->assertEqualsWithDelta(1.0, axis_grader::overlap_score(5, 5, 5, 5), 1e-9);
+    }
+
+    /**
+     * A card whose target no snapped position can reach is graded from the nearest tick.
+     */
+    public function test_unreachable_target_graded_from_tick(): void {
+        $this->resetAfterTest();
+        $axis = new axis('date', 1700, 1900, 20, 10, '', true);
+        $grader = new axis_grader($axis, new grading_config(falloff: 0), false);
+        $cards = [1 => new card(1, 11, 'Independence', target: 1776, tolerance: 2)];
+        $result = $grader->grade($cards, response::from_parts([1 => ['x' => 1780, 'lane' => 0]]));
+        $this->assertSame(card_result::CORRECT, $result->cards[1]->status);
+        $this->assertEqualsWithDelta(1.0, $result->score, 1e-9);
+        $this->assertEqualsWithDelta(0.0, $result->cards[1]->delta, 1e-9);
+        $result = $grader->grade($cards, response::from_parts([1 => ['x' => 1770, 'lane' => 0]]));
+        $this->assertEqualsWithDelta(0.0, $result->score, 1e-9);
+    }
 }

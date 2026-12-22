@@ -77,12 +77,32 @@ final class response_test extends \advanced_testcase {
     }
 
     /**
+     * Periods keep an end in order and on the axis; other cards drop it, and old responses without one stay valid.
+     */
+    public function test_periods(): void {
+        $json = json_encode(['p' => [
+            '1' => ['x' => 40, 'x2' => 20.4],
+            '2' => ['x' => 10, 'x2' => 30],
+            '3' => ['x' => 50],
+            '4' => ['x' => 90, 'x2' => 'late'],
+        ]]);
+        $response = response::parse($json, 4, 0, $this->axis(), 0, false, [1, 3, 4]);
+        $this->assertEquals([20.0, 40.0], [$response->get_placement(1)['x'], $response->get_placement(1)['x2']]);
+        $this->assertNull($response->get_placement(2)['x2']);
+        $this->assertEquals(50.0, $response->get_placement(3)['x2']);
+        $this->assertEquals(90.0, $response->get_placement(4)['x2']);
+        $json = '{"p":{"1":{"x":20.0,"x2":40.0},"2":{"x":10.0},"3":{"x":50.0,"x2":50.0},"4":{"x":90.0,"x2":90.0}},"e":[]}';
+        $this->assertSame($json, $response->to_json());
+        $this->assertSame($json, response::parse($json, 4, 0, $this->axis(), 0, false, [1, 3, 4])->to_json());
+    }
+
+    /**
      * Free canvas positions are kept between 0 and 1.
      */
     public function test_free_canvas(): void {
         $axis = new axis('none', 0, 1, 1, 0, '', false);
         $response = response::parse('{"p":{"1":{"x":1.4,"y":-2},"2":{"x":0.25}}}', 2, 0, $axis, 0, true);
-        $this->assertEquals(['x' => 1.0, 'y' => 0.0, 'lane' => null], $response->get_placement(1));
+        $this->assertEquals(['x' => 1.0, 'y' => 0.0, 'lane' => null, 'x2' => null], $response->get_placement(1));
         $this->assertEquals(0.5, $response->get_placement(2)['y']);
     }
 }

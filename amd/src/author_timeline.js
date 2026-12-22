@@ -22,12 +22,23 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import Ajax from 'core/ajax';
+import Notification from 'core/notification';
 import Pending from 'core/pending';
-import {formatNumber, parseInterval, parseValue} from 'qtype_timeline/axis';
-import {Canvas, fill, loadStrings} from 'qtype_timeline/canvas_engine';
+import Templates from 'core/templates';
+import {parseInterval, parseValue} from 'qtype_timeline/axis';
+import {Canvas, edgeKey, fill, loadStrings} from 'qtype_timeline/canvas_engine';
 
-const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoemptycard', 'authorproblems', 'cardnumber',
-    'cardtarget'];
+const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoemptycard', 'checksheading'];
+
+/** Form fields the server needs to check or grade the question on the form. */
+const DRAFT_FIELDS = new RegExp('^(timelinemode|axis[a-z]*|tickinterval|minortickinterval|snaptoticks|orientation|relationtypes'
+    + '|lane(label|color)|node(title|distractor|target|tolerance|targetend|endtolerance|lane|weight|layoutx|layouty)'
+    + '|nodefeedback\\[\\d+\\]\\[text\\]|edge(from|to|label|weight|feedback)|falloff|lanemultiplier|orderfallback|ordercredit'
+    + '|labelmultiplier|transitive|transitivecredit|distractorpenalty|intervalscoring)(\\[\\d+\\])?$');
+
+/** Delay before the question on the form is checked again, in milliseconds. */
+const CHECK_DELAY = 600;
 
 /**
  * Connects the canvas with the question form.
@@ -43,7 +54,14 @@ class AuthorEditor {
         this.root = root;
         this.form = root.closest('form');
         this.strings = strings;
-        this.canvas = new Canvas(root, strings, (change) => this.write(change));
+        this.cleared = new Map();
+        this.contextid = Number(root.dataset.contextid);
+        this.trying = false;
+        this.tryResponse = {p: {}, e: []};
+        this.state = null;
+        this.checkTimer = null;
+        this.checkPending = null;
+        this.canvas = new Canvas(root, strings, (change) => (this.trying ? this.tryChanged() : this.write(change)));
         let timer = null;
         ['input', 'change'].forEach((type) => this.form.addEventListener(type, (event) => {
             if (!this.writing && !root.contains(event.target)) {
@@ -52,6 +70,14 @@ class AuthorEditor {
             }
         }));
         this.region('addcard').addEventListener('click', () => this.addCard());
+        this.region('viewedit').addEventListener('click', () => this.setTrying(false));
+        this.region('viewtry').addEventListener('click', () => this.setTrying(true));
+        this.region('trycheck').addEventListener('click', () => this.check());
+        this.region('tryagain').addEventListener('click', () => this.showTry());
+        this.region('tryreset').addEventListener('click', () => {
+            this.tryResponse = {p: {}, e: []};
+            this.showTry();
+        });
         this.read();
     }
 
@@ -140,13 +166,13 @@ class AuthorEditor {
         const type = this.value('axistype');
         const min = parseValue(type, this.value('axismin'));
         const max = parseValue(type, this.value('axismax'));
-        const tick = parseInterval(this.value('tickinterval'));
+        const tick = parseInterval(this.value('tickinterval'), type);
         if (min === null || max === null || max <= min || !tick || (max - min) / tick > 400) {
             return null;
         }
-        const minor = parseInterval(this.value('minortickinterval')) || 0;
+        const minor = parseInterval(this.value('minortickinterval'), type) || 0;
         const minortick = minor < tick && (max - min) / (minor || 1) <= 4000 ? minor : 0;
-        return {type, min, max, tick, minortick, unit: type === 'date' ? '' : this.value('axisunit'),
+        return {type, min, max, tick, minortick, unit: ['date', 'datetime'].includes(type) ? '' : this.value('axisunit'),
             snap: this.value('snaptoticks') !== ''};
     }
 
@@ -161,7 +187,7 @@ class AuthorEditor {
     }
 
     /**
-     * Reads the arrows as [from, to, label, row].
+     * Reads the arrows as [from, to, label].
      *
      * @param {string[]} labels Relationship labels.
      * @returns {Array}
@@ -169,7 +195,7 @@ class AuthorEditor {
     readEdges(labels) {
         return this.rows('edgefrom')
             .map((row) => [Number(this.value('edgefrom', row)), Number(this.value('edgeto', row)),
-                labels.indexOf(this.value('edgelabel', row)), row])
+                labels.indexOf(this.value('edgelabel', row))])
             .filter(([from, to]) => from && to && from !== to);
     }
 
@@ -187,7 +213,27 @@ class AuthorEditor {
             return x === null || y === null ? null : {x, y};
         }
         const x = parseValue(axis.type, this.value('nodetarget', row));
-        return x === null || x < axis.min || x > axis.max ? null : {x, l: Number(this.value('nodelane', row))};
+        if (x === null || x < axis.min || x > axis.max) {
+            return null;
+        }
+        const place = {x, l: Number(this.value('nodelane', row))};
+        const end = this.readEnd(axis, row);
+        if (end !== null && end > x) {
+            place.x2 = end;
+        }
+        return place;
+    }
+
+    /**
+     * Reads the end of a period.
+     *
+     * @param {object} axis Axis settings.
+     * @param {number} row Card row.
+     * @returns {number|null} Null for a card that marks a single point.
+     */
+    readEnd(axis, row) {
+        const end = axis.type === 'none' ? null : parseValue(axis.type, this.value('nodetargetend', row));
+        return end === null || end < axis.min || end > axis.max ? null : end;
     }
 
     /**
@@ -198,12 +244,14 @@ class AuthorEditor {
         const axis = this.readAxis(mode);
         const cards = this.rows('nodetitle').filter((row) => this.value('nodetitle', row) !== '')
             .map((row) => ({number: row + 1, title: this.value('nodetitle', row), html: '',
-                distractor: this.value('nodedistractor', row) !== ''}));
+                distractor: this.value('nodedistractor', row) !== '',
+                duration: Boolean(axis) && this.value('nodedistractor', row) === '' && this.readEnd(axis, row) !== null}));
         this.region('canvasarea').hidden = !axis || !cards.length;
         this.message(cards.length ? '' : this.strings.authornocards);
+        this.scheduleChecks();
         if (!axis) {
+            this.state = null;
             this.message(this.strings.authorfixaxis);
-            this.problems([]);
             return;
         }
         const places = {};
@@ -218,15 +266,156 @@ class AuthorEditor {
             .filter((lane) => lane.label !== '')
             .map((lane) => ({...lane, color: /^#[0-9a-f]{6}$/i.test(lane.color) ? lane.color : ''})) : [];
         const labels = this.readLabels();
+        this.state = {mode, axis, lanes, labels, cards, orientation: this.value('orientation')};
+        if (this.trying) {
+            this.showTry();
+            return;
+        }
         this.canvas.load({
-            mode, axis, lanes, labels, cards,
+            ...this.state,
             author: true,
             readonly: false,
             response: {p: places, e: this.readEdges(labels)},
-            tolerances: cards.map((card) => [card.number, parseInterval(this.value('nodetolerance', card.number - 1)) || 0]),
+            tolerances: cards.map((card) => [card.number,
+                parseInterval(this.value('nodetolerance', card.number - 1), axis.type) || 0]),
         });
-        this.problems(cards.filter((card) => !card.distractor && !places[card.number] && axis.type !== 'none'
-            && this.value('nodetarget', card.number - 1) !== ''));
+    }
+
+    /**
+     * Switches between editing the answer key and trying the question as a student.
+     *
+     * @param {boolean} trying Whether to try the question.
+     */
+    setTrying(trying) {
+        this.trying = trying;
+        [['viewedit', !trying], ['viewtry', trying]].forEach(([name, active]) => {
+            this.region(name).classList.toggle('active', active);
+            this.region(name).setAttribute('aria-pressed', String(active));
+        });
+        this.region('tryintro').hidden = !trying;
+        this.region('addcard').hidden = trying;
+        if (!trying) {
+            ['trycheck', 'tryagain', 'tryreset', 'tryresult'].forEach((name) => {
+                this.region(name).hidden = true;
+            });
+        }
+        this.read();
+    }
+
+    /**
+     * Shows the question as a student sees it, with the answer so far.
+     *
+     * Cards and lanes are numbered as in the saved question: in form order, without empty rows.
+     *
+     * @param {object|null} review Review data after a check, null to change the answer.
+     */
+    showTry(review = null) {
+        if (!this.state) {
+            return;
+        }
+        const {cards, lanes} = this.state;
+        this.canvas.load({
+            ...this.state,
+            cards: cards.map((card, index) => ({number: index + 1, title: card.title, html: '', duration: card.duration})),
+            lanes: lanes.map((lane, index) => ({...lane, number: index + 1})),
+            author: false,
+            readonly: Boolean(review),
+            review,
+            response: this.tryResponse,
+        });
+        this.region('trycheck').hidden = Boolean(review);
+        this.region('tryreset').hidden = Boolean(review);
+        this.region('tryagain').hidden = !review;
+        this.region('tryresult').hidden = !review;
+    }
+
+    /**
+     * Keeps the answer of a try.
+     */
+    tryChanged() {
+        this.tryResponse = {
+            p: Object.fromEntries(this.canvas.places),
+            e: this.canvas.edges.map((edge) => [edge.from, edge.to, edge.label]),
+        };
+    }
+
+    /**
+     * Grades the answer of a try on the server and shows the score with its breakdown.
+     */
+    async check() {
+        const pending = new Pending('qtype_timeline/author_timeline:check');
+        const button = this.region('trycheck');
+        button.disabled = true;
+        try {
+            const result = await Promise.resolve(Ajax.call([{methodname: 'qtype_timeline_try_draft', args: {
+                contextid: this.contextid,
+                formdata: this.formJson(),
+                response: JSON.stringify(this.tryResponse),
+            }}])[0]);
+            this.message(result.ok ? '' : result.message);
+            if (result.ok) {
+                const {html, js} = await Templates.renderForPromise('qtype_timeline/try_result', {
+                    ...result,
+                    hascards: result.cards.length > 0,
+                    hasedges: result.edges.length > 0,
+                    hasmissed: result.missed.length > 0,
+                });
+                Templates.replaceNodeContents(this.region('tryresult'), html, js);
+                this.showTry(JSON.parse(result.review));
+            }
+        } catch (error) {
+            Notification.exception(error);
+        } finally {
+            button.disabled = false;
+            pending.resolve();
+        }
+    }
+
+    /**
+     * The form fields the server needs, as JSON.
+     *
+     * @returns {string}
+     */
+    formJson() {
+        const data = {};
+        for (const [name, value] of new FormData(this.form)) {
+            // Checkboxes come after their hidden field of the same name, so the last value wins.
+            if (typeof value === 'string' && DRAFT_FIELDS.test(name)) {
+                data[name] = value;
+            }
+        }
+        return JSON.stringify(data);
+    }
+
+    /**
+     * Checks the question on the form again after a short pause.
+     */
+    scheduleChecks() {
+        clearTimeout(this.checkTimer);
+        if (!this.checkPending) {
+            this.checkPending = new Pending('qtype_timeline/author_timeline:checks');
+        }
+        this.checkTimer = setTimeout(() => this.runChecks(), CHECK_DELAY);
+    }
+
+    /**
+     * Asks the server for problems worth a look and lists them above the canvas.
+     */
+    async runChecks() {
+        const pending = this.checkPending;
+        this.checkPending = null;
+        try {
+            const result = await Promise.resolve(Ajax.call([{methodname: 'qtype_timeline_check_draft', args: {
+                contextid: this.contextid,
+                formdata: this.formJson(),
+            }}])[0]);
+            this.problems(result.warnings);
+        } catch (error) {
+            // The checks only advise; the form validates everything again when it is saved.
+            this.problems([]);
+        } finally {
+            pending?.resolve();
+        }
     }
 
     /**
@@ -240,15 +429,24 @@ class AuthorEditor {
     }
 
     /**
-     * Lists the cards whose target is not a valid position.
+     * Lists the warnings of the checks.
      *
-     * @param {Array} cards Cards.
+     * @param {Array} warnings Warnings with a message each.
      */
-    problems(cards) {
+    problems(warnings) {
         const region = this.region('problems');
-        region.hidden = !cards.length;
-        region.textContent = cards.length ? this.strings.authorproblems + ' ' + cards.map((card) =>
-            `${fill(this.strings.cardnumber, card.number)} (${card.title}): ${this.strings.cardtarget}`).join('; ') : '';
+        region.hidden = !warnings.length;
+        const heading = document.createElement('p');
+        heading.className = 'fw-bold mb-1';
+        heading.textContent = this.strings.checksheading;
+        const list = document.createElement('ul');
+        list.className = 'mb-0';
+        warnings.forEach((warning) => {
+            const item = document.createElement('li');
+            item.textContent = warning.message;
+            list.append(item);
+        });
+        region.replaceChildren(...(warnings.length ? [heading, list] : []));
     }
 
     /**
@@ -261,12 +459,14 @@ class AuthorEditor {
             place: () => this.writePlace(change.number),
             unplace: () => this.writeUnplace(change),
             tolerance: () => this.set('nodetolerance', change.number - 1,
-                formatNumber(this.canvas.tolerances.get(change.number), 6)),
+                this.canvas.axis.formatDistance(this.canvas.tolerances.get(change.number))),
             edgeadd: () => this.writeNewEdge(change.edge),
             edgeremove: () => this.clearEdge(change.edge),
             edgelabel: () => this.writeEdgeLabel(change.edge),
+            restore: () => this.writeState(change.before),
         };
         writers[change.type]();
+        this.scheduleChecks();
     }
 
     /**
@@ -283,10 +483,15 @@ class AuthorEditor {
             return;
         }
         this.set('nodetarget', row, this.canvas.axis.formatInput(place.x));
+        // Without snapping the field holds a rounded value.
+        place.x = parseValue(this.canvas.axis.type, this.value('nodetarget', row)) ?? place.x;
+        if (place.x2 !== undefined) {
+            this.set('nodetargetend', row, this.canvas.axis.formatInput(place.x2));
+            place.x2 = parseValue(this.canvas.axis.type, this.value('nodetargetend', row)) ?? place.x2;
+        }
         if (place.l) {
             this.set('nodelane', row, place.l);
         }
-        this.problems([]);
     }
 
     /**
@@ -301,6 +506,45 @@ class AuthorEditor {
     }
 
     /**
+     * Writes all differences between an earlier state and the canvas, after undo or redo.
+     *
+     * @param {object} before Earlier state.
+     */
+    writeState(before) {
+        const {places, edges, tolerances} = this.canvas;
+        const find = (list, edge) => list.find((other) => edgeKey(other) === edgeKey(edge));
+        before.edges.filter((edge) => !find(edges, edge)).forEach((edge) => this.clearEdge(edge));
+        this.canvas.cards.forEach((card, number) => {
+            if (places.has(number)) {
+                this.writePlace(number);
+            } else if (before.places.has(number)) {
+                this.writeUnplace({number, removed: []});
+            }
+            if (tolerances.get(number) !== before.tolerances.get(number)) {
+                this.set('nodetolerance', number - 1, this.canvas.axis.formatDistance(tolerances.get(number) || 0));
+            }
+        });
+        edges.forEach((edge) => {
+            if (find(before.edges, edge)) {
+                this.writeEdgeLabel(edge);
+            } else {
+                this.writeNewEdge(edge);
+            }
+        });
+    }
+
+    /**
+     * Finds the row of an arrow.
+     *
+     * @param {object} edge Arrow.
+     * @returns {number|undefined}
+     */
+    edgeRow(edge) {
+        return this.rows('edgefrom').find((row) => Number(this.value('edgefrom', row)) === edge.from
+            && Number(this.value('edgeto', row)) === edge.to);
+    }
+
+    /**
      * Writes a new arrow into the first free row.
      *
      * @param {object} edge Arrow.
@@ -309,12 +553,14 @@ class AuthorEditor {
         const free = this.rows('edgefrom')
             .find((row) => !Number(this.value('edgefrom', row)) && !Number(this.value('edgeto', row)));
         if (free === undefined) {
-            this.message(fill(this.strings.authormorerows, this.canvas.edges.filter((item) => item.row === undefined).length));
+            const missing = this.canvas.edges.filter((item) => this.edgeRow(item) === undefined);
+            this.message(fill(this.strings.authormorerows, missing.length));
             return;
         }
-        edge.row = free;
         this.set('edgefrom', free, edge.from);
         this.set('edgeto', free, edge.to);
+        // An arrow that comes back gets its weight and feedback again.
+        Object.entries(this.cleared.get(edgeKey(edge)) || {}).forEach(([name, value]) => this.set(name, free, value));
         this.writeEdgeLabel(edge);
     }
 
@@ -324,8 +570,9 @@ class AuthorEditor {
      * @param {object} edge Arrow.
      */
     writeEdgeLabel(edge) {
-        if (edge.row !== undefined) {
-            this.set('edgelabel', edge.row, this.canvas.labels[edge.label] || '');
+        const row = this.edgeRow(edge);
+        if (row !== undefined) {
+            this.set('edgelabel', row, this.canvas.labels[edge.label] || '');
         }
     }
 
@@ -335,11 +582,14 @@ class AuthorEditor {
      * @param {object} edge Arrow.
      */
     clearEdge(edge) {
-        if (edge.row !== undefined) {
-            this.set('edgefrom', edge.row, 0);
-            this.set('edgeto', edge.row, 0);
-            ['edgelabel', 'edgefeedback'].forEach((name) => this.set(name, edge.row, ''));
+        const row = this.edgeRow(edge);
+        if (row === undefined) {
+            return;
         }
+        const kept = {edgeweight: this.value('edgeweight', row), edgefeedback: this.value('edgefeedback', row)};
+        this.cleared.set(edgeKey(edge), kept);
+        const empty = {edgefrom: 0, edgeto: 0, edgelabel: '', edgefeedback: '', edgeweight: 1};
+        Object.entries(empty).forEach(([name, value]) => this.set(name, row, value));
     }
 
     /**
@@ -356,9 +606,34 @@ class AuthorEditor {
 }
 
 /**
+ * Lets the author read a CSV file into the card table field.
+ */
+const initFileImport = () => {
+    const region = document.querySelector('[data-region="qtype_timeline-importfile"]');
+    const area = region?.closest('form')?.querySelector('[name="importtable"]');
+    if (!area) {
+        return;
+    }
+    const input = region.querySelector('input[type="file"]');
+    region.hidden = false;
+    input.addEventListener('change', async() => {
+        const file = input.files[0];
+        if (!file) {
+            return;
+        }
+        const pending = new Pending('qtype_timeline/author_timeline:file');
+        area.value = await file.text();
+        area.dispatchEvent(new Event('change', {bubbles: true}));
+        input.value = '';
+        pending.resolve();
+    });
+};
+
+/**
  * Starts the visual editor.
  */
 export const init = async() => {
+    initFileImport();
     const root = document.querySelector('[data-region="qtype_timeline-author"]');
     if (!root) {
         return;

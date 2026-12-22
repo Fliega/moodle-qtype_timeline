@@ -44,7 +44,7 @@ class backup_qtype_timeline_plugin extends backup_qtype_plugin {
 
         $options = new backup_nested_element('timeline', ['id'], [
             'timelinemode', 'axistype', 'axismin', 'axismax', 'axisunit', 'tickinterval', 'minortickinterval',
-            'snaptoticks', 'shufflecards', 'axisweight', 'causalweight', 'relationtypes', 'gradingconfig',
+            'snaptoticks', 'orientation', 'shufflecards', 'axisweight', 'causalweight', 'relationtypes', 'gradingconfig',
             'correctfeedback', 'correctfeedbackformat', 'partiallycorrectfeedback', 'partiallycorrectfeedbackformat',
             'incorrectfeedback', 'incorrectfeedbackformat', 'shownumcorrect',
         ]);
@@ -52,8 +52,8 @@ class backup_qtype_timeline_plugin extends backup_qtype_plugin {
         $lane = new backup_nested_element('lane', ['id'], ['label', 'colorhex', 'sortorder']);
         $nodes = new backup_nested_element('nodes');
         $node = new backup_nested_element('node', ['id'], [
-            'sortorder', 'title', 'content', 'contentformat', 'isdistractor', 'targetpos', 'tolerance', 'laneid',
-            'layoutx', 'layouty', 'weight', 'feedback', 'feedbackformat',
+            'sortorder', 'cardkey', 'title', 'content', 'contentformat', 'isdistractor', 'targetpos', 'tolerance', 'targetend',
+            'endtolerance', 'laneid', 'layoutx', 'layouty', 'weight', 'feedback', 'feedbackformat',
         ]);
         $edges = new backup_nested_element('edges');
         $edge = new backup_nested_element('edge', ['id'], [

@@ -1,0 +1,101 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template qtype_timeline/try_result
+
+    Score of a try on the editing form, with a breakdown by card and arrow.
+
+    @copyright  2026 Fliega {@link https://github.com/Fliega}
+    @author     Fliega
+    @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+
+    Context variables required for this template:
+    * scoretext - Score of the try.
+    * hascards, cards - Cards: number, title, statustext, badgeclass, scoretext, deltatext.
+    * hasedges, edges - Arrows: text, statustext, badgeclass, scoretext.
+    * hasmissed, missed - Missed arrows: text.
+    * penaltytext - Deduction for distractors, empty for none.
+
+    Example context (json):
+    {
+        "scoretext": "75%",
+        "hascards": true,
+        "cards": [
+            {"number": 1, "title": "Storming of the Bastille", "statustext": "Within tolerance", "badgeclass": "text-bg-success",
+                "scoretext": "100%", "deltatext": ""},
+            {"number": 2, "title": "Congress of Vienna", "statustext": "Close, partial credit", "badgeclass": "text-bg-warning",
+                "scoretext": "50%", "deltatext": "Off by +2 years"}
+        ],
+        "hasedges": true,
+        "edges": [{"text": "Drought → Crop failure", "statustext": "Correct", "badgeclass": "text-bg-success", "scoretext": "100%"}],
+        "hasmissed": true,
+        "missed": [{"text": "Crop failure → Famine"}],
+        "penaltytext": ""
+    }
+}}
+<div class="qtype_timeline-tryresult">
+    <p class="h5 mb-2">{{#str}}tryscore, qtype_timeline, {{scoretext}}{{/str}}</p>
+    {{#penaltytext}}<p class="small text-body-secondary mb-2">{{penaltytext}}</p>{{/penaltytext}}
+    {{#hascards}}
+    <table class="table table-sm small align-middle mb-2">
+        <caption class="visually-hidden">{{#str}}trycards, qtype_timeline{{/str}}</caption>
+        <thead>
+            <tr>
+                <th scope="col">{{#str}}trycard, qtype_timeline{{/str}}</th>
+                <th scope="col">{{#str}}importstatus, qtype_timeline{{/str}}</th>
+                <th scope="col" class="text-end">{{#str}}trycredit, qtype_timeline{{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#cards}}
+            <tr>
+                <td>{{number}}. {{title}}</td>
+                <td><span class="badge {{badgeclass}}">{{statustext}}</span>{{#deltatext}} <span class="text-body-secondary">{{deltatext}}</span>{{/deltatext}}</td>
+                <td class="text-end">{{scoretext}}</td>
+            </tr>
+            {{/cards}}
+        </tbody>
+    </table>
+    {{/hascards}}
+    {{#hasedges}}
+    <table class="table table-sm small align-middle mb-2">
+        <caption class="visually-hidden">{{#str}}tryedges, qtype_timeline{{/str}}</caption>
+        <thead>
+            <tr>
+                <th scope="col">{{#str}}tryedge, qtype_timeline{{/str}}</th>
+                <th scope="col">{{#str}}importstatus, qtype_timeline{{/str}}</th>
+                <th scope="col" class="text-end">{{#str}}trycredit, qtype_timeline{{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#edges}}
+            <tr>
+                <td>{{text}}</td>
+                <td><span class="badge {{badgeclass}}">{{statustext}}</span></td>
+                <td class="text-end">{{scoretext}}</td>
+            </tr>
+            {{/edges}}
+        </tbody>
+    </table>
+    {{/hasedges}}
+    {{#hasmissed}}
+    <p class="small fw-bold mb-1">{{#str}}trymissed, qtype_timeline{{/str}}</p>
+    <ul class="small mb-0">
+        {{#missed}}<li>{{text}}</li>{{/missed}}
+    </ul>
+    {{/hasmissed}}
+</div>

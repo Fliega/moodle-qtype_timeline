@@ -2,6 +2,63 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 2.0.0
+
+### Added
+- Cards keep a stable key across question versions, backup, restore and Moodle XML. Existing cards are keyed by their
+  number.
+- Attempts can be regraded with a version whose cards were added, removed or reordered. Answers follow their cards by
+  key; only a change of mode still blocks regrading.
+- Scoring methods per question: for positions the standard rules, all or nothing per card, or order only (rank
+  correlation); for arrows precision and recall, or exact match only. Questions that name a method this site does not
+  have are graded with the standard one, and teachers see a notice.
+- Quiz statistics tell too early from too late, out of order and wrong lane, and list every expected arrow as its own
+  part (drawn, wrong label, reversed, missing), plus a part for unexpected arrows.
+
+### Changed
+- The single statistics part for all arrows is replaced by one part per arrow.
+
+## 1.3.0
+
+### Added
+- Samples to start a new question from: history, project plan, pathway and incident log.
+- Cards from a table: paste rows from a spreadsheet or upload a CSV file, check them, then add them as cards. Rows with
+  errors are listed with the reason and are not added.
+- Arrow label presets, set by the administrator, applied with one click.
+- Change the tolerance, lane or weight of several cards at once, and sort cards by position.
+- Try the question as a student on the form, without saving, and see the score per card.
+- Advice while editing: targets outside the axis, targets that cannot be reached, overlapping tolerance windows and
+  arrows that are missing.
+
+## 1.2.0
+
+### Added
+- Date and time axis: positions in exact minutes, written as 2026-03-01 08:30 or, for a single day, as 08:30.
+  Intervals and tolerances take a unit: 15 min, 2 h, 1 d or 1 w. The date axis in years is unchanged.
+- Cards with an end stand for a period. Students drag the card and the handle at its end, or press E to move the end with
+  the arrow keys. Each end has its own tolerance.
+- Scoring of periods: start and end separately (default), or by overlap with the right period. Order credit compares the
+  starts.
+- Review shows how far both ends are off and the right period as a dashed outline.
+- Backup, restore, Moodle XML and the visual editor carry the new fields. Questions, files and answers from 1.1 and earlier
+  keep working and keep their grades.
+
+## 1.1.0
+
+### Fixed
+- With snapping on, a target between two ticks with a small tolerance could not be reached, so even the right answer
+  lost marks. The form now refuses such a card and names the nearest tick, Moodle XML import warns about it, and
+  grading measures from the nearest tick when the target itself cannot be reached. Regrading repairs older attempts.
+- Values with decimals, such as a minor tick of 0.25, keep their decimals on the canvas and in the form.
+- New questions start with a minor tick of one year, so every year can be used as a target.
+
+### Added
+- Orientation setting: horizontal, vertical, or automatic, which turns the axis upright on narrow screens.
+- Touch layout for phones: the card bank becomes a sheet at the bottom, controls are at least 44 pixels, and a card is
+  placed by tapping it and then the canvas.
+- Undo and redo for students and authors, with buttons, Ctrl+Z and Ctrl+Shift+Z, announced to screen readers.
+- Arrow keys follow the direction of the axis.
+
 ## 1.0.0
 
 ### Added

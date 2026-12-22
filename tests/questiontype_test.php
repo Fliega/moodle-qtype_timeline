@@ -62,7 +62,7 @@ final class questiontype_test extends \advanced_testcase {
         global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $saved = $this->create($which);
             $data = \question_bank::load_question_data($saved->id);
             $spec = \qtype_timeline_test_helper::spec($which);
@@ -116,6 +116,47 @@ final class questiontype_test extends \advanced_testcase {
     }
 
     /**
+     * Cards keep their keys when an author edits or reorders them; new cards get new keys.
+     */
+    public function test_card_keys_follow_their_cards(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $saved = $this->create('scale');
+        $keys = $DB->get_fieldset_select('qtype_timeline_nodes', 'cardkey', 'questionid = ? ORDER BY sortorder', [$saved->id]);
+        $this->assertCount(4, array_unique($keys));
+        foreach ($keys as $key) {
+            $this->assertMatchesRegularExpression('/^k[0-9a-f]{10}$/', $key);
+        }
+
+        $qtype = new \qtype_timeline();
+        $form = $qtype->options_to_form_arrays(\question_bank::load_question_data($saved->id));
+        $this->assertSame($keys, $form->nodekey);
+        // The author swaps the first two cards, drops the third and adds one; a copied key is not reused.
+        $form = \qtype_timeline_test_helper::form_data('scale');
+        $form->nodekey = [$keys[1], $keys[0], '', $keys[3], $keys[0]];
+        [$form->nodetitle[0], $form->nodetitle[1]] = [$form->nodetitle[1], $form->nodetitle[0]];
+        [$form->nodetarget[0], $form->nodetarget[1]] = [$form->nodetarget[1], $form->nodetarget[0]];
+        $form->nodetitle[2] = '';
+        $form->nodetitle[4] = 'Battle of Waterloo';
+        $form->nodetarget[4] = '1815';
+        $contextid = (int)$DB->get_field('question_categories', 'contextid', ['id' => $saved->category]);
+        $form->context = \context::instance_by_id($contextid);
+        foreach ((array)$form as $field => $value) {
+            $saved->$field = $value;
+        }
+        $saved->context = $form->context;
+        $qtype->save_question_options($saved);
+        \question_bank::notify_question_edited($saved->id);
+
+        $question = \question_bank::load_question($saved->id);
+        $this->assertSame([$keys[1], $keys[0], $keys[3]], [$question->cards[1]->key, $question->cards[2]->key,
+            $question->cards[3]->key]);
+        $this->assertNotContains($question->cards[4]->key, $keys);
+        $this->assertSame('Battle of Waterloo', $question->cards[4]->title);
+    }
+
+    /**
      * Exports questions as Moodle XML.
      *
      * @param int[] $ids Question ids.
@@ -140,7 +181,7 @@ final class questiontype_test extends \advanced_testcase {
         require_once($CFG->dirroot . '/question/format/xml/format.php');
         $this->resetAfterTest();
         $this->setAdminUser();
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $saved = $this->create($which);
             $nodes = array_values($DB->get_records('qtype_timeline_nodes', ['questionid' => $saved->id], 'sortorder'));
             $DB->update_record('qtype_timeline_nodes', (object)[
@@ -179,6 +220,7 @@ final class questiontype_test extends \advanced_testcase {
             $strip = fn(string $text): string => preg_replace('/<!--.*?-->/s', '', $text);
             $this->assertSame($strip($xml), $strip($this->export([$newid])), $which);
             $this->assertStringContainsString('map.txt', $xml);
+            $this->assertMatchesRegularExpression('~<key>k[0-9a-f]{10}</key>~', $xml);
             $newnode = $DB->get_field('qtype_timeline_nodes', 'id', ['questionid' => $newid, 'sortorder' => 1]);
             $newfile = get_file_storage()->get_file(
                 (int)$category->contextid,
@@ -199,8 +241,20 @@ final class questiontype_test extends \advanced_testcase {
         $this->resetAfterTest();
         $qtype = new \qtype_timeline();
         $responses = $qtype->get_possible_responses(\qtype_timeline_test_helper::question_data('causal'));
-        $this->assertSame([1, 2, 3, 4, 5, 0], array_keys($responses));
+        $this->assertSame([1, 2, 3, 4, 5, 'arrow1', 'arrow2', 'arrow3', 'extraarrows'], array_keys($responses));
         $this->assertArrayHasKey('distractorok', $responses[5]);
+        $this->assertSame(['drawn', 'wronglabel', 'reversed', 'missing'], array_keys($responses['arrow2']));
+        $scale = $qtype->get_possible_responses(\qtype_timeline_test_helper::question_data('scale'));
+        $this->assertSame([1, 2, 3, 4], array_keys($scale));
+        $this->assertSame(['correct', 'wronglane', 'early', 'late', 'misplaced', 'unplaced'], array_keys($scale[1]));
+        // Every class the question reports has a possible response.
+        $question = \qtype_timeline_test_helper::make('scale');
+        $answer = ['answer' => json_encode(['p' => ['1' => ['x' => 1700], '2' => ['x' => 1850], '4' => ['x' => 1800]]])];
+        $classes = array_map(fn($c) => $c->responseclassid, $question->classify_response($answer));
+        $this->assertSame([1 => 'early', 2 => 'late', 3 => 'unplaced', 4 => 'distractorplaced'], $classes);
+        foreach ($classes as $part => $class) {
+            $this->assertArrayHasKey($class, $scale[$part]);
+        }
         $this->assertSame(0, $qtype->get_random_guess_score(null));
         $this->assertSame(['Activates (+)', 'Inhibits'], \qtype_timeline::clean_labels("Activates (+)\n\nInhibits\nInhibits"));
     }
@@ -270,11 +324,70 @@ final class questiontype_test extends \advanced_testcase {
     public function test_privacy(): void {
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();
+        $this->assertContains('orientation', privacy\provider::PREFERENCES);
         $collection = privacy\provider::get_metadata(new \core_privacy\local\metadata\collection('qtype_timeline'));
         $this->assertCount(count(privacy\provider::PREFERENCES), $collection->get_collection());
         set_user_preference('qtype_timeline_timelinemode', 'hybrid', $user);
         privacy\provider::export_user_preferences((int)$user->id);
         $writer = \core_privacy\local\request\writer::with_context(\context_system::instance());
         $this->assertSame('hybrid', $writer->get_user_preferences('qtype_timeline')->timelinemode->value);
+    }
+
+    /**
+     * Orientation is saved, exported, imported and forced to horizontal for causal graphs.
+     */
+    public function test_orientation(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/question/format/xml/format.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category();
+        $scale = $generator->create_question('timeline', 'scale', ['category' => $category->id, 'orientation' => 'auto']);
+        $this->assertSame('auto', \question_bank::load_question($scale->id)->orientation);
+        $this->assertStringContainsString('<orientation>auto</orientation>', $this->export([(int)$scale->id]));
+        $causal = $generator->create_question('timeline', 'causal', ['category' => $category->id, 'orientation' => 'vertical']);
+        $this->assertSame('horizontal', $DB->get_field('qtype_timeline_options', 'orientation', ['questionid' => $causal->id]));
+        $odd = $generator->create_question('timeline', 'hybrid', ['category' => $category->id, 'orientation' => 'sideways']);
+        $this->assertSame('horizontal', \question_bank::load_question($odd->id)->orientation);
+    }
+
+    /**
+     * Importing a card that snapping keeps away from its target prints a warning but keeps the question.
+     */
+    public function test_import_warns_about_unreachable_cards(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/question/format/xml/format.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category();
+        $saved = $generator->create_question('timeline', 'scale', ['category' => $category->id, 'minortickinterval' => '10']);
+        $xml = $this->export([(int)$saved->id]);
+        // Files from before 1.1.0 have no orientation.
+        $xml = preg_replace('~<orientation>[^<]*</orientation>~', '', $xml);
+
+        $format = new \qformat_xml();
+        $file = make_request_directory() . '/questions.xml';
+        file_put_contents($file, $xml);
+        $format->setCategory($category);
+        $format->setContexts([\context::instance_by_id($category->contextid)]);
+        $format->setCourse(get_site());
+        $format->setFilename($file);
+        $format->setMatchgrades('error');
+        $format->setCatfromfile(false);
+        $format->setContextfromfile(false);
+        $format->setStoponerror(true);
+        ob_start();
+        $this->assertTrue($format->importpreprocess());
+        $this->assertTrue($format->importprocess());
+        $this->assertTrue($format->importpostprocess());
+        $output = ob_get_clean();
+        $this->assertStringContainsString('Declaration of Independence', $output);
+        $this->assertStringNotContainsString('Storming of the Bastille', $output);
+        $question = \question_bank::load_question((int)reset($format->questionids));
+        $this->assertSame('horizontal', $question->orientation);
+        [$fraction] = $question->grade_response($question->get_correct_response());
+        $this->assertEqualsWithDelta(1.0, $fraction, 1e-7);
     }
 }

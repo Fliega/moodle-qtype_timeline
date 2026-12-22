@@ -24,7 +24,7 @@ use qtype_timeline\local\link;
 use qtype_timeline\local\response;
 
 /**
- * Scores the cause-and-effect arrows against the reference graph.
+ * The standard arrow strategy: weighted F1 over the expected arrows.
  *
  * Each student arrow earns credit: the arrow weight for the right direction
  * and label, weight x label multiplier for the right direction with the wrong
@@ -38,7 +38,7 @@ use qtype_timeline\local\response;
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-final class topology_grader {
+final class topology_grader implements graph_scoring {
     /**
      * Constructor.
      *
@@ -53,14 +53,7 @@ final class topology_grader {
     ) {
     }
 
-    /**
-     * Grades the arrows of a response.
-     *
-     * @param card[] $cards Cards keyed by number.
-     * @param link[] $links Expected arrows.
-     * @param response $response Student response.
-     * @return topology_result
-     */
+    #[\Override]
     public function grade(array $cards, array $links, response $response): topology_result {
         $reference = [];
         foreach ($links as $link) {

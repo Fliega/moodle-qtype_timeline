@@ -185,6 +185,89 @@ export const arrow = (from, to, boxes, lift) => {
 };
 
 /**
+ * Swaps the axes of a path made by arrow() and mirrors it, so that "above" becomes "to the right".
+ *
+ * @param {string} path Path with the commands M, C, Q, H, V, l, h, v and z.
+ * @param {number} width Width of the stage.
+ * @returns {string}
+ */
+const turnPath = (path, width) => path.replace(/([a-zA-Z])([^a-zA-Z]*)/g, (match, command, numbers) => {
+    const values = (numbers.match(/-?[\d.]+/g) || []).map(Number);
+    const turned = {H: 'V', V: 'H', h: 'v', v: 'h'}[command] || command;
+    if (command === 'H' || command === 'h') {
+        return `${turned} ${values[0]} `;
+    }
+    if (command === 'V' || command === 'v') {
+        return `${turned} ${command === 'V' ? width - values[0] : -values[0]} `;
+    }
+    const pairs = [];
+    for (let i = 0; i < values.length; i += 2) {
+        pairs.push(`${command === 'l' ? -values[i + 1] : width - values[i + 1]} ${values[i]}`);
+    }
+    return `${turned} ${pairs.join(', ')} `;
+});
+
+/**
+ * Geometry of an arrow for a vertical axis.
+ *
+ * It runs from the lower side of the first box to the upper side of the second, or around the right side of the boxes.
+ *
+ * @param {object} from Box with left, top, width and height.
+ * @param {object} to Box with left, top, width and height.
+ * @param {Array} boxes All boxes the arrow should not cross, including the two connected ones.
+ * @param {number} lift Extra distance that keeps several arrows apart.
+ * @param {number} width Width of the stage.
+ * @returns {object} Path of the line, path of the arrow head, position and alignment of the label.
+ */
+export const turnedArrow = (from, to, boxes, lift, width) => {
+    const turned = new Map(boxes.concat(from, to).map((box) =>
+        [box, {left: box.top, top: width - box.left - box.width, width: box.height, height: box.width}]));
+    const shape = arrow(turned.get(from), turned.get(to), [...turned.values()], lift);
+    const x = width - shape.y;
+    return {
+        line: turnPath(shape.line, width),
+        head: turnPath(shape.head, width),
+        x: x > width / 2 ? x - 10 : x + 4,
+        y: shape.x + 4,
+        anchor: x > width / 2 ? 'end' : 'start',
+    };
+};
+
+/**
+ * Moves boxes along a vertical axis until none overlap, each as close to its pin as possible.
+ *
+ * Boxes that would overlap form a block, which is placed at the mean of the wanted positions. Sets top on every item.
+ *
+ * @param {Array} items Items with pin and height.
+ * @param {number} low Upper limit of the first box.
+ * @param {number} high Lower limit of the last box.
+ * @param {number} gap Distance between boxes.
+ */
+export const settle = (items, low, high, gap) => {
+    const blocks = [];
+    let used = 0;
+    const mean = (block) => block.sum / block.items.length;
+    [...items].sort((a, b) => a.pin - b.pin || a.number - b.number).forEach((item) => {
+        item.before = used;
+        blocks.push({sum: item.pin - item.height / 2 - used, items: [item]});
+        used += item.height + gap;
+        while (blocks.length > 1 && mean(blocks[blocks.length - 1]) < mean(blocks[blocks.length - 2])) {
+            const last = blocks.pop();
+            const block = blocks[blocks.length - 1];
+            block.sum += last.sum;
+            block.items.push(...last.items);
+        }
+    });
+    const highest = Math.max(low, high - used + gap);
+    blocks.forEach((block) => {
+        const start = Math.max(low, Math.min(highest, mean(block)));
+        block.items.forEach((item) => {
+            item.top = start + item.before;
+        });
+    });
+};
+
+/**
  * Moves overlapping boxes down until every box is visible.
  *
  * @param {Array} boxes Boxes with left, top, width and height; top is changed.

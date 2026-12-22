@@ -27,9 +27,11 @@ declare(strict_types=1);
 
 use qtype_timeline\grading\card_result;
 use qtype_timeline\grading\edge_result;
-use qtype_timeline\grading\grade_result;
+use qtype_timeline\local\axis;
+use qtype_timeline\local\card;
 use qtype_timeline\local\mode;
 use qtype_timeline\local\response;
+use qtype_timeline\local\review_data;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -59,6 +61,14 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         if ($question->incompatible) {
             return $output . $this->output->notification(get_string('incompatibledata', 'qtype_timeline'), 'warning', false);
         }
+        $unknown = $question->get_unknown_scoring();
+        if ($unknown && $this->can_edit($question)) {
+            $output .= $this->output->notification(
+                get_string('unknownscoring', 'qtype_timeline', implode(', ', array_map('s', $unknown))),
+                'warning',
+                false
+            );
+        }
 
         $response = $question->parse_response($qa->get_last_qt_data());
         $uniqid = 'qtype_timeline-' . preg_replace('/[^a-z0-9_-]/i', '_', $qa->get_qt_field_name('answer'));
@@ -69,12 +79,18 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             'fieldname' => $options->readonly ? '' : $qa->get_qt_field_name('answer'),
             'value' => $response->to_json(),
             'hasedges' => mode::has_edges($question->timelinemode),
+            'hasperiods' => (bool)$question->get_duration_cards(),
             'editable' => !$options->readonly,
             'author' => false,
             'banklabel' => get_string($options->readonly ? 'banklabelreview' : 'banklabel', 'qtype_timeline'),
             'summary' => $question->summarise_response_object($response) ?? get_string('noresponse', 'qtype_timeline'),
         ];
         $output .= $this->render_from_template('qtype_timeline/canvas', $context);
+        if (!$options->readonly) {
+            // Marks the response with the card numbering it uses, see qtype_timeline_question::parse_response().
+            $output .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => $qa->get_qt_field_name('numbering'),
+                'value' => $question->get_numbering()]);
+        }
         $this->page->requires->js_call_amd('qtype_timeline/student_timeline', 'init', [$uniqid]);
 
         if ($qa->get_state() == question_state::$invalid) {
@@ -85,6 +101,19 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             );
         }
         return $output;
+    }
+
+    /**
+     * Whether the current user may edit the question (and so should hear about grading problems).
+     *
+     * @param qtype_timeline_question $question Question.
+     * @return bool
+     */
+    protected function can_edit(qtype_timeline_question $question): bool {
+        if (empty($question->contextid) || !property_exists($question, 'createdby')) {
+            return false;
+        }
+        return question_has_capability_on($question, 'edit');
     }
 
     /**
@@ -118,6 +147,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                 'number' => $number,
                 'title' => format_string($card->title, true, ['context' => $context, 'escape' => false]),
                 'html' => $html,
+                'duration' => $question->axis->has_axis() && $card->is_duration(),
             ];
         }
         $lanes = [];
@@ -137,6 +167,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         $data = json_decode($response->to_json() ?: '{"p":{},"e":[]}', true);
         $config = [
             'mode' => $question->timelinemode,
+            'orientation' => $question->orientation,
             'axis' => $question->axis->export_for_js(),
             'lanes' => $lanes,
             'labels' => $labels,
@@ -165,82 +196,22 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         response $response,
         question_display_options $options
     ): array {
-        $result = $question->grade_response_object($response);
-        $review = ['cards' => new stdClass(), 'edges' => new stdClass(), 'missed' => []];
-        $cards = [];
-        foreach ($question->cards as $number => $card) {
-            $info = [];
-            $cardresult = $result->axis?->cards[$number] ?? null;
-            $placed = (bool)$response->get_placement($number);
-            $status = $cardresult?->status ?? ($card->isdistractor
-                ? ($placed ? card_result::DISTRACTOR_PLACED : card_result::DISTRACTOR_OK)
-                : ($placed ? 'placed' : card_result::UNPLACED));
-            if ($options->correctness) {
-                $info['status'] = $status;
-                $info['lanecorrect'] = $cardresult?->lanecorrect;
-                $info['statustext'] = $this->status_text($question, $status, $cardresult);
-            }
-            if ($options->rightanswer && $question->axis->has_axis() && !$card->isdistractor && $card->target !== null) {
-                $info['target'] = $card->target;
-                $info['targetlane'] = mode::has_lanes($question->timelinemode) && $question->lanes ? ($card->lane ?? 1) : null;
-                if ($cardresult && $cardresult->delta !== null && $status !== card_result::CORRECT) {
-                    $info['deltatext'] = get_string('offby', 'qtype_timeline', $question->axis->format_delta($cardresult->delta));
-                }
-            }
-            if ($options->feedback && $card->feedback !== '') {
-                $info['feedback'] = $this->plain($question->format_text(
-                    $card->feedback,
-                    $card->feedbackformat,
-                    $qa,
-                    'qtype_timeline',
-                    'nodefeedback',
-                    $card->id
-                ));
-            }
-            if ($info) {
-                $cards[$number] = $info;
-            }
-        }
-        $review['cards'] = (object)$cards;
-
-        if ($result->topology) {
-            $links = [];
-            foreach ($question->links as $link) {
-                $links[$link->key()] = $link;
-            }
-            $edges = [];
-            foreach ($result->topology->edges as $edge) {
-                $info = [];
-                if ($options->correctness) {
-                    $info['status'] = $edge->status;
-                    $info['statustext'] = get_string('edgestatus' . $edge->status, 'qtype_timeline');
-                }
-                if ($options->feedback && isset($links[$edge->key()]) && $links[$edge->key()]->feedback !== '') {
-                    $info['feedback'] = format_string(
-                        $links[$edge->key()]->feedback,
-                        true,
-                        ['context' => $options->context, 'escape' => false]
-                    );
-                }
-                $edges[$edge->key()] = $info;
-            }
-            $review['edges'] = (object)$edges;
-            if ($options->rightanswer) {
-                foreach ($result->topology->missed as $link) {
-                    $review['missed'][] = [
-                        'from' => $link->from,
-                        'to' => $link->to,
-                        'label' => format_string($link->label, true, ['context' => $options->context, 'escape' => false]),
-                        'feedback' => $options->feedback ? format_string(
-                            $link->feedback,
-                            true,
-                            ['context' => $options->context, 'escape' => false]
-                        ) : '',
-                    ];
-                }
-            }
-        }
-        return $review;
+        $context = $options->context;
+        return review_data::build(
+            $question,
+            $response,
+            ['correctness' => (bool)$options->correctness, 'rightanswer' => (bool)$options->rightanswer,
+                'feedback' => (bool)$options->feedback],
+            fn(card $card): string => $this->plain($question->format_text(
+                $card->feedback,
+                $card->feedbackformat,
+                $qa,
+                'qtype_timeline',
+                'nodefeedback',
+                $card->id
+            )),
+            fn(string $text): string => format_string($text, true, ['context' => $context, 'escape' => false]),
+        );
     }
 
     /**
@@ -252,11 +223,18 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
      * @return string
      */
     protected function status_text(qtype_timeline_question $question, string $status, ?card_result $result): string {
-        $text = get_string('status' . $status, 'qtype_timeline');
-        if ($result && $result->lanecorrect === false) {
-            $text .= ' · ' . get_string('statuswronglane', 'qtype_timeline');
-        }
-        return $text;
+        return review_data::status_text($status, $result);
+    }
+
+    /**
+     * How far a misplaced card is off: one delta, or the deltas of the start and the end of a period.
+     *
+     * @param qtype_timeline_question $question Question.
+     * @param card_result|null $result Card result.
+     * @return string Empty when there is nothing to say.
+     */
+    protected function delta_text(qtype_timeline_question $question, ?card_result $result): string {
+        return review_data::delta_text($question, $result);
     }
 
     /**
@@ -293,10 +271,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             } else {
                 $status = $cardresult?->status ?? ($placed ? 'placed' : card_result::UNPLACED);
             }
-            $detail = '';
-            if ($cardresult && $cardresult->delta !== null && $status !== card_result::CORRECT) {
-                $detail = get_string('offby', 'qtype_timeline', $question->axis->format_delta($cardresult->delta));
-            }
+            $detail = $status === card_result::CORRECT ? '' : $this->delta_text($question, $cardresult);
             $state = $status === 'placed' ? 'correct' : $this->state_for_status($status, $cardresult);
             $items[] = [
                 'title' => format_string($card->title, true, ['context' => context::instance_by_id($question->contextid)]),
@@ -376,6 +351,26 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         return ['correct' => 'text-bg-success', 'partial' => 'text-bg-warning'][$state] ?? 'text-bg-danger';
     }
 
+    /**
+     * Text for the right place of a card, with its tolerance, such as "08:00 to 09:30 (± 15 min)".
+     *
+     * @param qtype_timeline_question $question Question.
+     * @param card $card Card with a target.
+     * @return string Escaped text.
+     */
+    protected function right_place(qtype_timeline_question $question, card $card): string {
+        $axis = $question->axis;
+        $tolerance = fn(float $value): string => $value > 0
+            ? ' ' . get_string('withtolerance', 'qtype_timeline', s(ltrim($axis->format_delta($value), '+'))) : '';
+        $text = s($axis->format_value($axis->grading_target($card->target, $card->tolerance))) . $tolerance($card->tolerance);
+        if (!$card->is_duration()) {
+            return $text;
+        }
+        $end = s($axis->format_value($axis->grading_target($card->targetend, $card->endtolerance)))
+            . $tolerance($card->endtolerance);
+        return get_string('period', 'qtype_timeline', ['start' => $text, 'end' => $end]);
+    }
+
     #[\Override]
     public function correct_response(question_attempt $qa) {
         /** @var qtype_timeline_question $question */
@@ -394,14 +389,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             }
             $text = $title;
             if ($question->axis->has_axis() && $card->target !== null) {
-                $text .= ': ' . s($question->axis->format_value($card->target));
-                if ($card->tolerance > 0) {
-                    $text .= ' ' . get_string(
-                        'withtolerance',
-                        'qtype_timeline',
-                        s(ltrim($question->axis->format_delta($card->tolerance), '+'))
-                    );
-                }
+                $text .= ': ' . $this->right_place($question, $card);
                 if (mode::has_lanes($question->timelinemode) && $card->lane && isset($question->lanes[$card->lane])) {
                     $text .= ' (' . format_string($question->lanes[$card->lane]->label, true, ['context' => $context]) . ')';
                 }

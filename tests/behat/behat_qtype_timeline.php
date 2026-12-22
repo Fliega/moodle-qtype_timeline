@@ -41,7 +41,8 @@ class behat_qtype_timeline extends behat_base {
     }
 
     /**
-     * Presses keys on a card. Keys are separated by commas, "right*3" repeats a key, "shift+left" adds Shift.
+     * Presses keys on a card. Keys are separated by commas, "right*3" repeats a key, "shift+left" adds Shift
+     * and "ctrl+shift+z" adds both modifiers.
      *
      * @When /^I press "(?P<keys>[^"]*)" on the timeline card "(?P<title>[^"]*)"$/
      * @param string $keys Keys: enter, left, right, up, down, delete, escape or a character.
@@ -59,12 +60,17 @@ class behat_qtype_timeline extends behat_base {
         );
         foreach (explode(',', $keys) as $part) {
             [$key, $count] = explode('*', trim($part)) + [1 => 1];
-            $shift = str_starts_with($key, 'shift+');
-            $key = $shift ? substr($key, 6) : $key;
+            $modifiers = [];
+            foreach (['ctrl+' => behat_keys::CONTROL, 'shift+' => behat_keys::SHIFT] as $prefix => $modifier) {
+                if (str_starts_with($key, $prefix)) {
+                    $modifiers[] = $modifier;
+                    $key = substr($key, strlen($prefix));
+                }
+            }
             $key = $named[$key] ?? $key;
             for ($i = 0; $i < (int)$count; $i++) {
                 // Modifier keys are released at the end of each call.
-                self::type_keys($this->getSession(), $shift ? [behat_keys::SHIFT, $key] : [$key]);
+                self::type_keys($this->getSession(), array_merge($modifiers, [$key]));
             }
         }
     }
@@ -100,5 +106,44 @@ class behat_qtype_timeline extends behat_base {
             '[data-region="' . ($area === 'canvas' ? 'viewport' : 'bank') . '"]',
             'css_element',
         ]);
+    }
+
+    /**
+     * Taps the visible part of the timeline canvas, near its top, as a finger would after choosing a card.
+     *
+     * @When /^I tap the timeline canvas$/
+     */
+    public function i_tap_the_timeline_canvas(): void {
+        $this->execute_script(<<<'JS'
+            (() => {
+                const viewport = document.querySelector('[data-region="viewport"]');
+                viewport.scrollIntoView({block: 'start'});
+                const rect = viewport.getBoundingClientRect();
+                const x = rect.left + rect.width / 2;
+                const y = Math.max(rect.top, 0) + 80;
+                document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', {
+                    bubbles: true, cancelable: true, clientX: x, clientY: y, view: window,
+                }));
+            })();
+            JS);
+    }
+
+    /**
+     * Opens the form for a new timeline question in a question category.
+     *
+     * @Given /^I start a new timeline question in the "(?P<category>[^"]*)" question category$/
+     * @param string $category Category name.
+     */
+    public function i_start_a_new_timeline_question(string $category): void {
+        global $DB;
+        $record = $DB->get_record('question_categories', ['name' => $category], '*', MUST_EXIST);
+        $context = context::instance_by_id((int)$record->contextid);
+        $params = ['category' => $record->id, 'qtype' => 'timeline'];
+        if ($context->contextlevel == CONTEXT_MODULE) {
+            $params['cmid'] = $context->instanceid;
+        } else {
+            $params['courseid'] = $context->get_course_context()->instanceid;
+        }
+        $this->execute('behat_general::i_visit', [new moodle_url('/question/bank/editquestion/question.php', $params)]);
     }
 }

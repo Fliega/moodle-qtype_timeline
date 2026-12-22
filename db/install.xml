@@ -7,7 +7,7 @@
   @author     Fliega
   @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
 -->
-<XMLDB PATH="question/type/timeline/db" VERSION="20261215" COMMENT="XMLDB file for the timeline question type"
+<XMLDB PATH="question/type/timeline/db" VERSION="20261222" COMMENT="XMLDB file for the timeline question type"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../../lib/xmldb/xmldb.xsd"
 >
@@ -17,13 +17,14 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="questionid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Foreign key to question.id"/>
         <FIELD NAME="timelinemode" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="scale" SEQUENCE="false" COMMENT="scale, swimlane, causal or hybrid"/>
-        <FIELD NAME="axistype" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="numeric" SEQUENCE="false" COMMENT="date, numeric, steps or none"/>
+        <FIELD NAME="axistype" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="numeric" SEQUENCE="false" COMMENT="date, datetime, numeric, steps or none"/>
         <FIELD NAME="axismin" TYPE="char" LENGTH="30" NOTNULL="false" SEQUENCE="false" COMMENT="Lower axis bound as entered by the author"/>
         <FIELD NAME="axismax" TYPE="char" LENGTH="30" NOTNULL="false" SEQUENCE="false" COMMENT="Upper axis bound as entered by the author"/>
         <FIELD NAME="axisunit" TYPE="char" LENGTH="30" NOTNULL="false" SEQUENCE="false" COMMENT="Unit suffix (numeric) or step prefix (steps)"/>
         <FIELD NAME="tickinterval" TYPE="char" LENGTH="30" NOTNULL="false" SEQUENCE="false" COMMENT="Distance between labelled major ticks"/>
         <FIELD NAME="minortickinterval" TYPE="char" LENGTH="30" NOTNULL="false" SEQUENCE="false" COMMENT="Distance between minor ticks, empty for none"/>
         <FIELD NAME="snaptoticks" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Whether cards snap to the finest tick"/>
+        <FIELD NAME="orientation" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="horizontal" SEQUENCE="false" COMMENT="Direction of the axis: horizontal, vertical or auto"/>
         <FIELD NAME="shufflecards" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Whether the card bank is shuffled per attempt"/>
         <FIELD NAME="axisweight" TYPE="number" LENGTH="6" NOTNULL="true" DEFAULT="1" SEQUENCE="false" DECIMALS="5" COMMENT="Share of the axis score in hybrid mode"/>
         <FIELD NAME="causalweight" TYPE="number" LENGTH="6" NOTNULL="true" DEFAULT="0" SEQUENCE="false" DECIMALS="5" COMMENT="Share of the causal score in hybrid mode"/>
@@ -63,12 +64,15 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="questionid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="sortorder" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1-based card number, used in responses"/>
+        <FIELD NAME="cardkey" TYPE="char" LENGTH="16" NOTNULL="true" SEQUENCE="false" COMMENT="Stable key of the card, kept across question versions"/>
         <FIELD NAME="title" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="content" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Optional rich card body (images, audio, maths)"/>
         <FIELD NAME="contentformat" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="1" SEQUENCE="false"/>
         <FIELD NAME="isdistractor" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="targetpos" TYPE="number" LENGTH="20" NOTNULL="false" SEQUENCE="false" DECIMALS="6" COMMENT="Target axis value, decimal years for date axes"/>
+        <FIELD NAME="targetpos" TYPE="number" LENGTH="20" NOTNULL="false" SEQUENCE="false" DECIMALS="6" COMMENT="Target axis value (start of a period), decimal years for date axes, minutes for date and time axes"/>
         <FIELD NAME="tolerance" TYPE="number" LENGTH="20" NOTNULL="true" DEFAULT="0" SEQUENCE="false" DECIMALS="6" COMMENT="Half width of the full-credit window"/>
+        <FIELD NAME="targetend" TYPE="number" LENGTH="20" NOTNULL="false" SEQUENCE="false" DECIMALS="6" COMMENT="Target end of a period, empty for a card that marks a single point"/>
+        <FIELD NAME="endtolerance" TYPE="number" LENGTH="20" NOTNULL="true" DEFAULT="0" SEQUENCE="false" DECIMALS="6" COMMENT="Half width of the full-credit window around the end"/>
         <FIELD NAME="laneid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Expected swimlane"/>
         <FIELD NAME="layoutx" TYPE="number" LENGTH="10" NOTNULL="false" SEQUENCE="false" DECIMALS="5" COMMENT="Author layout on the free canvas, 0 to 1"/>
         <FIELD NAME="layouty" TYPE="number" LENGTH="10" NOTNULL="false" SEQUENCE="false" DECIMALS="5" COMMENT="Author layout on the free canvas, 0 to 1"/>

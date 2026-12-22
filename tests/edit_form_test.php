@@ -71,7 +71,7 @@ final class edit_form_test extends \advanced_testcase {
      * The samples are valid as they are.
      */
     public function test_samples_are_valid(): void {
-        foreach (['scale', 'swimlane', 'causal', 'hybrid'] as $which) {
+        foreach (\qtype_timeline_test_helper::SAMPLES as $which) {
             $this->assertSame([], $this->validate($which, []), $which);
         }
     }
@@ -89,7 +89,9 @@ final class edit_form_test extends \advanced_testcase {
     public function test_invalid_input(string $which, array $changes, string $element, string $error): void {
         $errors = $this->validate($which, $changes);
         $this->assertArrayHasKey($element, $errors);
-        $pattern = preg_quote(get_string($error, 'qtype_timeline', '@@'), '/');
+        // Placeholders such as {$a} and {$a->nearest} match any text.
+        $text = preg_replace('/\{\$a(->\w+)?\}/', '@@', get_string($error, 'qtype_timeline'));
+        $pattern = preg_quote($text, '/');
         $this->assertMatchesRegularExpression('/^' . str_replace('@@', '.*', $pattern) . '$/', $errors[$element]);
     }
 
@@ -108,6 +110,8 @@ final class edit_form_test extends \advanced_testcase {
             'step ticks not whole' => ['hybrid', ['tickinterval' => '2.5'], 'tickinterval', 'errorwholenumber'],
             'minor tick too large' => ['scale', ['minortickinterval' => '20'], 'minortickinterval', 'errorminortick'],
             'falloff negative' => ['scale', ['falloff' => '-1'], 'falloff', 'errornotnegative'],
+            'target unreachable' => ['scale', ['minortickinterval' => '10', 'nodetarget.0' => '1776', 'nodetolerance.0' => '2'],
+                'nodetarget[0]', 'errorunreachable'],
             'target outside' => ['scale', ['nodetarget.0' => '1950'], 'nodetarget[0]', 'errortargetrange'],
             'target missing' => ['scale', ['nodetarget.1' => ''], 'nodetarget[1]', 'errorinvalidvalue'],
             'tolerance text' => ['scale', ['nodetolerance.0' => 'x'], 'nodetolerance[0]', 'errornotnegative'],
@@ -128,6 +132,18 @@ final class edit_form_test extends \advanced_testcase {
             'arrow loop' => ['causal', ['edgefrom.2' => 3, 'edgeto.2' => 1], 'edgegroup[2]', 'erroredgecycle'],
             'no arrows' => ['causal', ['edgefrom' => [], 'edgeto' => [], 'edgelabel' => []], 'edgegroup[0]', 'errornoedges'],
             'weight share' => ['hybrid', ['axisweightpercent' => '120'], 'axisweightpercent', 'errorpercent'],
+            'time not valid' => ['schedule', ['nodetarget.0' => '9.00'], 'nodetarget[0]', 'errorinvalidvalue'],
+            'interval without unit' => ['schedule', ['tickinterval' => '1 year'], 'tickinterval', 'errorpositive'],
+            'falloff without unit' => ['schedule', ['falloff' => '1 year'], 'falloff', 'errornotnegative'],
+            'end before start' => ['schedule', ['nodetargetend.1' => '09:00'], 'nodetargetend[1]', 'errorendbeforestart'],
+            'end equals start' => ['schedule', ['nodetargetend.1' => '10:00'], 'nodetargetend[1]', 'errorendbeforestart'],
+            'end outside' => ['schedule', ['nodetargetend.1' => '19:00'], 'nodetargetend[1]', 'errortargetrange'],
+            'end not valid' => ['schedule', ['nodetargetend.1' => 'noon'], 'nodetargetend[1]', 'errorinvalidvalue'],
+            'end unreachable' => ['schedule', ['nodetargetend.2' => '13:20'], 'nodetargetend[2]', 'errorunreachable'],
+            'end tolerance text' => ['schedule', ['nodeendtolerance.1' => 'soon'], 'nodeendtolerance[1]', 'errornotnegative'],
+            'table not added' => ['scale', ['importtable' => "Card;1800"], 'importtable', 'importnotadded'],
+            'end tolerance alone' => ['schedule', ['nodeendtolerance.3' => '5 min'], 'nodetargetend[3]',
+                'errorendtolerancewithoutend'],
         ];
     }
 }

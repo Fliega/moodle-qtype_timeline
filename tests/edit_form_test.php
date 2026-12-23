@@ -146,4 +146,68 @@ final class edit_form_test extends \advanced_testcase {
                 'errorendtolerancewithoutend'],
         ];
     }
+
+    /**
+     * Builds the editing form and returns the HTML of one of its elements.
+     *
+     * @param \stdClass $data Question data.
+     * @param string $element Name of a list, or of a group that starts with one.
+     * @return string
+     */
+    private function element_html(\stdClass $data, string $element): string {
+        $category = $this->getDataGenerator()->get_plugin_generator('core_question')->create_question_category();
+        $context = \context::instance_by_id($category->contextid);
+        unset($data->id);
+        $data->category = $category->id;
+        $data->contextid = $context->id;
+        $data->formoptions = (object)['canmove' => true, 'cansaveasnew' => true, 'canedit' => true, 'repeatelements' => true];
+        $contexts = new \core_question\local\bank\question_edit_contexts($context);
+        $form = \question_bank::get_qtype('timeline')->create_editing_form('question.php', $data, $category, $contexts, true);
+        $property = new \ReflectionProperty(\moodleform::class, '_form');
+        $item = $property->getValue($form)->getElement($element);
+        // The list is the first element of a group.
+        return ($item instanceof \HTML_QuickForm_group ? $item->getElements()[0] : $item)->toHtml();
+    }
+
+    /**
+     * Card titles in the list for bulk changes are text, whether they come from the request or from the question.
+     */
+    public function test_card_titles_are_escaped_in_the_bulk_list(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $markup = '</option></select><img src=x onerror=1>';
+
+        $data = \qtype_timeline_test_helper::question_data('scale');
+        reset($data->options->nodes)->title = $markup;
+        $html = $this->element_html($data, 'bulkcards');
+        $this->assertStringNotContainsString('<img', $html);
+        $this->assertStringContainsString(s($markup), $html);
+        $this->assertStringContainsString('Storming of the Bastille', $html);
+
+        $_GET['nodetitle'] = [$markup, ['nested' => $markup], 'Plain card'];
+        try {
+            $html = $this->element_html(\qtype_timeline_test_helper::question_data('scale'), 'bulkcards');
+        } finally {
+            unset($_GET['nodetitle']);
+        }
+        $this->assertStringNotContainsString('<img', $html);
+        $this->assertStringContainsString(s($markup), $html);
+        $this->assertStringContainsString('Plain card', $html);
+        $this->assertStringNotContainsString('Storming of the Bastille', $html);
+    }
+
+    /**
+     * Names of arrow label presets and lane labels in messages are text.
+     */
+    public function test_preset_names_and_lane_labels_are_escaped(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('labelpresets', 'Food & drink: eats | is eaten by', 'qtype_timeline');
+        $html = $this->element_html(\qtype_timeline_test_helper::question_data('causal'), 'presetgroup');
+        $this->assertStringContainsString('>Food &amp; drink</option>', $html);
+
+        $errors = $this->validate('swimlane', ['lanelabel.0' => '<img src=x>', 'lanelabel.2' => '<img src=x>']);
+        $this->assertStringContainsString('&lt;img src=x&gt;', $errors['lanegroup[2]']);
+        $this->assertStringNotContainsString('<img', $errors['lanegroup[2]']);
+    }
 }

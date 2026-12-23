@@ -220,7 +220,7 @@ class qtype_timeline_edit_form extends question_edit_form {
                 'position' => $row['distractor'] ? '' : $row['position'],
                 'end' => $row['distractor'] ? '' : $row['end'],
                 'tolerance' => $row['distractor'] ? '' : $row['tolerance'],
-                'lane' => (string)$lane,
+                'lane' => is_scalar($lane) ? (string)$lane : '',
                 'newlane' => isset($table->newlanes[$row['lanenumber']]),
                 'distractor' => (bool)$row['distractor'],
                 'errors' => $row['errors'],
@@ -253,11 +253,13 @@ class qtype_timeline_edit_form extends question_edit_form {
         $titles = array_replace($titles, $this->tools->changes['nodetitle'] ?? []);
         $cards = [];
         foreach ($titles as $row => $title) {
-            if (trim((string)$title) !== '') {
+            // Option texts are printed as HTML, and the title may come straight from the request.
+            $title = is_scalar($title) ? trim((string)$title) : '';
+            if ($title !== '') {
                 $cards[(int)$row + 1] = get_string(
                     'cardnumbertitle',
                     'qtype_timeline',
-                    ['number' => (int)$row + 1, 'title' => trim((string)$title)]
+                    ['number' => (int)$row + 1, 'title' => s($title)]
                 );
             }
         }
@@ -554,7 +556,7 @@ class qtype_timeline_edit_form extends question_edit_form {
                     'select',
                     'labelpreset',
                     get_string('labelpreset', 'qtype_timeline'),
-                    array_combine($presets, $presets)
+                    array_combine($presets, array_map('s', $presets))
                 ),
                 $mform->createElement('submit', 'applypreset', get_string('applypreset', 'qtype_timeline')),
             ], 'presetgroup', get_string('labelpreset', 'qtype_timeline'), ' ', false);
@@ -838,7 +840,7 @@ class qtype_timeline_edit_form extends question_edit_form {
                     continue;
                 }
                 if (isset($seen[core_text::strtolower($label)])) {
-                    $errors["lanegroup[{$row}]"] = get_string('errorduplicatelane', 'qtype_timeline', $label);
+                    $errors["lanegroup[{$row}]"] = get_string('errorduplicatelane', 'qtype_timeline', s($label));
                 }
                 $seen[core_text::strtolower($label)] = true;
                 if ($color !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $color)) {

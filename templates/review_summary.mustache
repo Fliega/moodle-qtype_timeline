@@ -24,7 +24,7 @@
     @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
 
     Context variables required for this template:
-    * hascards, cards - Card results: title (HTML), status, badgeclass, detail, feedback (HTML).
+    * hascards, cards - Card results: title (HTML), status (empty when hidden), badgeclass, detail, feedback (HTML).
     * hasedges, edges, edgesummary - Arrow results in the same shape.
     * penalty - Distractor penalty notice.
 
@@ -50,7 +50,7 @@
         {{#cards}}
         <li class="mb-1">
             <span class="fw-bold">{{{title}}}</span>
-            <span class="badge {{badgeclass}} ms-1">{{status}}</span>
+            {{#status}}<span class="badge {{badgeclass}} ms-1">{{status}}</span>{{/status}}
             {{#detail}}<span class="ms-1">{{detail}}</span>{{/detail}}
             {{#feedback}}<div class="qtype_timeline-cardfeedback small ms-3">{{{feedback}}}</div>{{/feedback}}
         </li>
@@ -59,12 +59,12 @@
     {{/hascards}}
     {{#hasedges}}
     <h4 class="h6 mt-2">{{#str}}reviewedges, qtype_timeline{{/str}}</h4>
-    <p class="mb-1">{{edgesummary}}</p>
+    {{#edgesummary}}<p class="mb-1">{{edgesummary}}</p>{{/edgesummary}}
     <ul class="list-unstyled mb-2">
         {{#edges}}
         <li class="mb-1">
             <span>{{{title}}}</span>
-            <span class="badge {{badgeclass}} ms-1">{{status}}</span>
+            {{#status}}<span class="badge {{badgeclass}} ms-1">{{status}}</span>{{/status}}
             {{#feedback}}<div class="small ms-3">{{{feedback}}}</div>{{/feedback}}
         </li>
         {{/edges}}

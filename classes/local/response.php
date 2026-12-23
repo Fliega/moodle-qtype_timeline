@@ -27,6 +27,8 @@ namespace qtype_timeline\local;
  *     {"p": {"1": {"x": 1789.5, "l": 2}, "3": {"x": 540, "x2": 630}, "4": {"x": 0.25, "y": 0.6}},
  *      "e": [[1, 4, 0], [4, 2, -1]]}
  *
+ * In an attempt the browser numbers the cards by their place in the bank, see
+ * {@see \qtype_timeline_question::parse_response()}.
  * "p" maps card numbers to positions ("x" axis value or free canvas x, "y"
  * free canvas y, "l" lane number, "x2" end of a duration card). A duration
  * card without "x2" (a response from before 1.2.0) ends where it starts.
@@ -164,6 +166,28 @@ final class response {
             }
         }
         return ['p' => $places, 'e' => $edges];
+    }
+
+    /**
+     * A copy with other card numbers. Cards missing from the map are dropped.
+     *
+     * @param int[] $cardmap New card number by current card number.
+     * @return self
+     */
+    public function renumbered(array $cardmap): self {
+        $placements = [];
+        foreach ($this->placements as $number => $place) {
+            if (isset($cardmap[$number])) {
+                $placements[$cardmap[$number]] = $place;
+            }
+        }
+        $edges = [];
+        foreach ($this->edges as $edge) {
+            if (isset($cardmap[$edge['from']], $cardmap[$edge['to']])) {
+                $edges[] = ['from' => $cardmap[$edge['from']], 'to' => $cardmap[$edge['to']], 'label' => $edge['label']];
+            }
+        }
+        return self::from_parts($placements, $edges);
     }
 
     /**

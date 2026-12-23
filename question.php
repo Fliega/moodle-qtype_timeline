@@ -105,12 +105,19 @@ class qtype_timeline_question extends question_graded_automatically {
     /** @var int[] Card numbers in the order shown in the bank for this attempt. */
     protected array $cardorder = [];
 
+    /**
+     * @var bool Whether every response of this attempt names the cards by their place in the bank. Attempts started
+     *     before 2.0.1 may hold responses with the card numbers of the question itself.
+     */
+    protected bool $byposition = false;
+
     /** @var array<string, grade_result> Grading results cached per response for this request. */
     protected array $gradecache = [];
 
     /**
      * @var array<string, int[]> Card number maps of a regraded attempt, keyed by the numbering signature of the
-     *     responses they apply to ('' for responses without one). Each maps old card numbers to current ones.
+     *     responses they apply to ('' for responses without one). Each maps old card numbers to current ones;
+     *     the maps named p0, p1 ... start from the places in the bank instead.
      */
     protected array $cardmaps = [];
 
@@ -121,21 +128,35 @@ class qtype_timeline_question extends question_graded_automatically {
             shuffle($order);
         }
         $this->cardorder = $order;
+        $this->byposition = true;
+        $this->cardmaps = [];
         $step->set_qt_var('_order', implode(',', $order));
+        $step->set_qt_var('_byposition', '1');
     }
 
     #[\Override]
     public function apply_attempt_state(question_attempt_step $step) {
-        $order = array_filter(array_map('intval', explode(',', (string)$step->get_qt_var('_order'))));
+        $this->cardorder = $this->decode_order((string)$step->get_qt_var('_order'));
+        $this->byposition = (bool)$step->get_qt_var('_byposition');
+        $this->cardmaps = self::decode_card_maps((string)$step->get_qt_var('_cardmap'));
+    }
+
+    /**
+     * Reads a stored card order.
+     *
+     * @param string $stored Card numbers separated by commas.
+     * @return int[]
+     */
+    protected function decode_order(string $stored): array {
+        $order = array_filter(array_map('intval', explode(',', $stored)));
         // Keep only cards that exist and add any missing ones, so a damaged step never hides a card.
-        $order = array_values(array_intersect($order, array_keys($this->cards)));
+        $order = array_values(array_unique(array_intersect($order, array_keys($this->cards))));
         foreach (array_keys($this->cards) as $number) {
             if (!in_array($number, $order, true)) {
                 $order[] = $number;
             }
         }
-        $this->cardorder = $order;
-        $this->cardmaps = self::decode_card_maps((string)$step->get_qt_var('_cardmap'));
+        return $order;
     }
 
     /**
@@ -160,12 +181,61 @@ class qtype_timeline_question extends question_graded_automatically {
     }
 
     /**
-     * Signature of the card numbering of this version, sent along with every response.
+     * Signature of the card numbering of this version, sent along with every response before 2.0.1.
      *
      * @return string
      */
     public function get_numbering(): string {
         return card_keys::signature(array_map(fn(card $card) => $card->key, $this->cards));
+    }
+
+    /**
+     * Mark for responses that name the cards by their place in the bank of this attempt.
+     *
+     * The number of the card in the question would tell students the order in which the author entered the cards.
+     * Regrading with changed cards also changes the places, so every such regrade starts a new mark.
+     *
+     * @return string p0, p1 ...
+     */
+    public function get_response_numbering(): string {
+        return self::next_position_numbering($this->cardmaps);
+    }
+
+    /**
+     * First mark of the form p0, p1 ... that has no card number map yet.
+     *
+     * @param array $maps Card number maps by mark.
+     * @return string
+     */
+    protected static function next_position_numbering(array $maps): string {
+        $next = 0;
+        while (isset($maps['p' . $next])) {
+            $next++;
+        }
+        return 'p' . $next;
+    }
+
+    /**
+     * Card numbers by their place in the bank, counted from 1.
+     *
+     * @param int[] $order Card numbers in bank order.
+     * @return int[]
+     */
+    protected static function by_place(array $order): array {
+        $numbers = [];
+        foreach (array_values($order) as $index => $number) {
+            $numbers[$index + 1] = $number;
+        }
+        return $numbers;
+    }
+
+    /**
+     * Places in the bank by card number: the only card numbers the browser gets to see.
+     *
+     * @return int[]
+     */
+    public function get_shown_numbers(): array {
+        return array_flip(self::by_place($this->get_card_order()));
     }
 
     #[\Override]
@@ -189,7 +259,7 @@ class qtype_timeline_question extends question_graded_automatically {
      * with. The map from those numbers to the current ones goes into the
      * first step as "_cardmap", one map per numbering signature, and
      * {@see self::parse_response()} applies it. Responses saved from now on
-     * carry the current signature and are not mapped. Cards that are gone
+     * carry the current mark and are not mapped. Cards that are gone
      * drop out of old responses; new cards start in the bank.
      *
      * @param question_attempt_step $oldstep First step of the attempt at the other version.
@@ -206,13 +276,9 @@ class qtype_timeline_question extends question_graded_automatically {
             array_map(fn(card $card) => $card->key, $oldquestion->cards),
             array_map(fn(card $card) => $card->key, $this->cards)
         );
-        $order = [];
-        foreach (explode(',', (string)($data['_order'] ?? '')) as $number) {
-            if (isset($step[(int)$number])) {
-                $order[] = $step[(int)$number];
-            }
-        }
-        $data['_order'] = implode(',', $order);
+        // The places in the bank of the attempt so far, for the responses that name cards by their place.
+        $oldplaces = self::by_place($oldquestion->decode_order((string)($data['_order'] ?? '')));
+        $data['_order'] = implode(',', card_keys::compose($oldplaces, $step));
 
         $earlier = self::decode_card_maps((string)($data['_cardmap'] ?? ''));
         if (!$earlier && card_keys::is_identity($step, count($oldquestion->cards), count($this->cards))) {
@@ -226,6 +292,7 @@ class qtype_timeline_question extends question_graded_automatically {
         $maps[$oldquestion->get_numbering()] = $step;
         // Responses without a signature were saved with the numbering the attempt started with.
         $maps[''] = $maps[''] ?? $step;
+        $maps[self::next_position_numbering($earlier)] = card_keys::compose($oldplaces, $step);
         $data['_cardmap'] = json_encode(array_map(fn(array $map) => (object)$map, $maps));
         return $data;
     }
@@ -264,31 +331,36 @@ class qtype_timeline_question extends question_graded_automatically {
     }
 
     /**
-     * The card number map a response needs, null when it uses the current numbering.
+     * The card number map a response needs, null when it uses the card numbers of this version.
      *
      * @param array $response Response data.
      * @return int[]|null
      */
     protected function card_map_for(array $response): ?array {
-        if (!$this->cardmaps) {
-            return null;
-        }
         $numbering = (string)($response['numbering'] ?? '');
+        if ($this->byposition && !preg_match('/^p\d+$/', $numbering)) {
+            // The mark comes from the browser: leaving it out must not open the way to the numbers of the question.
+            $numbering = 'p0';
+        }
+        $places = self::by_place($this->get_card_order());
+        if ($numbering === $this->get_response_numbering()) {
+            return $places;
+        }
         if ($numbering === $this->get_numbering()) {
             return null;
         }
-        return $this->cardmaps[$numbering] ?? null;
+        return $this->cardmaps[$numbering] ?? ($this->byposition ? $places : null);
     }
 
     /**
-     * Response data for a response object, marked with the current numbering.
+     * Response data for a response object, as the browser would send it.
      *
      * @param response $response Response.
      * @return array Empty for an empty response.
      */
     protected function response_data(response $response): array {
-        $json = $response->to_json();
-        return $json === '' ? [] : ['answer' => $json, 'numbering' => $this->get_numbering()];
+        $json = $response->renumbered($this->get_shown_numbers())->to_json();
+        return $json === '' ? [] : ['answer' => $json, 'numbering' => $this->get_response_numbering()];
     }
 
     /**
@@ -370,15 +442,17 @@ class qtype_timeline_question extends question_graded_automatically {
      * Plain text summary of a response, used in reports and the responses table.
      *
      * @param response $response Response.
+     * @param bool $asshown List the cards in the order of the bank, for students during an attempt.
      * @return string|null
      */
-    public function summarise_response_object(response $response): ?string {
+    public function summarise_response_object(response $response, bool $asshown = false): ?string {
         if ($response->is_empty()) {
             return null;
         }
         $parts = [];
-        foreach ($response->get_placements() as $number => $place) {
-            if (!isset($this->cards[$number])) {
+        foreach ($asshown ? $this->get_card_order() : array_keys($this->cards) as $number) {
+            $place = $response->get_placement($number);
+            if (!$place) {
                 continue;
             }
             $title = $this->cards[$number]->title;
@@ -392,10 +466,23 @@ class qtype_timeline_question extends question_graded_automatically {
             }
             $parts[] = $text;
         }
-        foreach ($response->get_edges() as $edge) {
+        foreach ($asshown ? $this->sort_as_shown($response->get_edges()) : $response->get_edges() as $edge) {
             $parts[] = $this->describe_edge($edge['from'], $edge['to'], $edge['label']);
         }
         return implode('; ', $parts);
+    }
+
+    /**
+     * Sorts arrows by the places of their cards in the bank.
+     *
+     * @param array $edges Arrows with from and to, as arrays or objects.
+     * @return array List of the same arrows.
+     */
+    public function sort_as_shown(array $edges): array {
+        $shown = $this->get_shown_numbers();
+        $key = fn(array $edge): array => [$shown[$edge['from']] ?? 0, $shown[$edge['to']] ?? 0];
+        usort($edges, fn($a, $b): int => $key((array)$a) <=> $key((array)$b));
+        return $edges;
     }
 
     /**

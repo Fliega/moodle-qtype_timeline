@@ -129,6 +129,70 @@ final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
     }
 
     /**
+     * How far a card is off needs "Right answer", its status needs "Whether correct"; the author's feedback stays.
+     */
+    public function test_feedback_follows_the_review_options(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $question = \qtype_timeline_test_helper::make('hybrid');
+        $this->start_attempt_at_question($question, 'deferredfeedback', 10);
+        $this->process_submission(['answer' => json_encode([
+            'p' => ['1' => ['x' => 1], '2' => ['x' => 14], '3' => ['x' => 18]],
+            'e' => [[1, 3, 0], [2, 1, 0]],
+        ])]);
+        $this->quba->finish_all_questions();
+        $near = get_string('statusnear', 'qtype_timeline');
+        $summary = get_string('edgesummary', 'qtype_timeline', ['found' => 1, 'expected' => 3]);
+
+        $this->displayoptions->feedback = \question_display_options::VISIBLE;
+        $this->displayoptions->correctness = \question_display_options::VISIBLE;
+        $this->displayoptions->rightanswer = \question_display_options::HIDDEN;
+        $this->render();
+        $this->assertStringNotContainsString('Off by', $this->currentoutput);
+        $this->assertStringContainsString($near, $this->currentoutput);
+        $this->assertStringContainsString($summary, $this->currentoutput);
+        $this->assertStringContainsString('Check the decade.', $this->currentoutput);
+
+        $this->displayoptions->correctness = \question_display_options::HIDDEN;
+        $this->render();
+        $this->assertStringNotContainsString('Off by', $this->currentoutput);
+        $this->assertStringNotContainsString($near, $this->currentoutput);
+        $this->assertStringNotContainsString($summary, $this->currentoutput);
+        $this->assertStringNotContainsString(get_string('edgestatusincorrect', 'qtype_timeline'), $this->currentoutput);
+        $this->assertStringContainsString('Check the decade.', $this->currentoutput);
+        $this->assertStringContainsString('This is the first link of the chain.', $this->currentoutput);
+
+        $this->displayoptions->rightanswer = \question_display_options::VISIBLE;
+        $this->render();
+        $this->assertStringContainsString('<span class="ms-1">Off by +4 steps</span>', $this->currentoutput);
+    }
+
+    /**
+     * The page numbers the cards by their place in the bank, during the attempt and in the review.
+     */
+    public function test_page_does_not_show_the_order_of_the_author(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $question = \qtype_timeline_test_helper::make('scale');
+        $question->shufflecards = true;
+        $this->start_attempt_at_question($question, 'deferredfeedback', 10);
+        $order = explode(',', (string)$this->quba->get_question_attempt($this->slot)->get_step(0)->get_qt_var('_order'));
+        $titles = array_map(fn(string $number): string => $question->cards[(int)$number]->title, $order);
+
+        $config = $this->canvas_config();
+        $this->assertSame([1, 2, 3, 4], array_column($config['cards'], 'number'));
+        $this->assertSame($titles, array_column($config['cards'], 'title'));
+
+        $this->process_submission($question->get_correct_response());
+        $this->quba->finish_all_questions();
+        $this->check_current_mark(10);
+        $config = $this->canvas_config();
+        $place = array_search('Congress of Vienna', $titles, true) + 1;
+        $this->assertEquals(1815, $config['response']['p'][$place]['x']);
+        $this->assertEquals(1815, $config['review']['cards'][$place]['target']);
+    }
+
+    /**
      * Interactive with multiple tries clears the wrong cards when the hint says so.
      */
     public function test_interactive_clears_wrong_cards(): void {
@@ -174,8 +238,7 @@ final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
         $v1 = \qtype_timeline_test_helper::make_scale_version(['1', '2', '3', '4']);
         $this->start_attempt_at_question($v1, 'deferredfeedback', 3);
         $this->render();
-        $this->assertStringContainsString('value="' . $v1->get_numbering() . '"', $this->currentoutput);
-        // A response from before 2.0.0, without a numbering.
+        $this->assertStringContainsString('value="p0"', $this->currentoutput);
         $this->process_submission(['answer' => '{"p":{"1":{"x":1776},"2":{"x":1789},"3":{"x":1815}},"e":[]}']);
         $this->quba->finish_all_questions();
         $this->check_current_mark(3);

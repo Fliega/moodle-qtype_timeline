@@ -2,6 +2,17 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 2.0.1
+
+### Security
+- Card titles and preset names are escaped in the lists of the editing form. A prepared link to that form could run a
+  script in the browser of a teacher or administrator who opened it. Updating is recommended for every site.
+- The feedback list shows how far a card is off only when "Right answer" is shown, and the status of cards and arrows
+  only when "Whether correct" is shown. The feedback written by the author still follows "Specific feedback".
+- During an attempt, cards are numbered by their place in the shuffled card bank. The page used to contain their numbers
+  in the question, which could reveal the order in which the author entered them. Answers from earlier attempts keep
+  their meaning and their marks, and attempts in progress can go on.
+
 ## 2.0.0
 
 ### Added

@@ -115,6 +115,32 @@ final class review_data {
     }
 
     /**
+     * The overlay data with other card numbers.
+     *
+     * @param array $review Data from {@see self::build()}.
+     * @param int[] $numbers New card number by card number.
+     * @return array
+     */
+    public static function renumber(array $review, array $numbers): array {
+        $cards = [];
+        foreach ((array)$review['cards'] as $number => $info) {
+            $cards[$numbers[$number]] = $info;
+        }
+        ksort($cards);
+        $edges = [];
+        foreach ((array)$review['edges'] as $key => $info) {
+            [$from, $to] = explode('>', (string)$key);
+            $edges[$numbers[$from] . '>' . $numbers[$to]] = $info;
+        }
+        ksort($edges, SORT_NATURAL);
+        $missed = array_map(
+            fn(array $edge): array => ['from' => $numbers[$edge['from']], 'to' => $numbers[$edge['to']]] + $edge,
+            $review['missed']
+        );
+        return ['cards' => (object)$cards, 'edges' => (object)$edges, 'missed' => $missed] + $review;
+    }
+
+    /**
      * Human-readable status of a card.
      *
      * @param string $status Status code.

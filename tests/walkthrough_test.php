@@ -217,6 +217,30 @@ final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
     }
 
     /**
+     * "Try again" sends the right cards back as readable JSON, and an empty answer when every card is wrong.
+     */
+    public function test_try_again_fields_of_cleared_answer(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $answers = [
+            '{"p":{"1":{"x":1776},"2":{"x":1850}},"e":[]}' => ['p' => [1 => ['x' => 1776]], 'e' => []],
+            '{"p":{"1":{"x":1850},"2":{"x":1710}},"e":[]}' => null,
+        ];
+        foreach ($answers as $answer => $expected) {
+            $question = \qtype_timeline_test_helper::make('scale');
+            $question->hints = [new question_hint_with_parts(1, 'Try again.', FORMAT_HTML, true, true)];
+            $this->start_attempt_at_question($question, 'interactive', 3);
+            $this->process_submission(['answer' => $answer, '-submit' => 1]);
+            $this->render();
+            $name = preg_quote($this->quba->get_field_prefix($this->slot) . 'answer', '/');
+            $this->assertSame(1, preg_match("/<input[^>]*name=\"$name\"[^>]*value=\"([^\"]*)\"/", $this->currentoutput, $matches));
+            $value = htmlspecialchars_decode($matches[1], ENT_QUOTES);
+            $this->assertEquals($expected, json_decode($value, true));
+            $this->assertSame($expected === null, $value === '');
+        }
+    }
+
+    /**
      * Submitting an empty canvas for checking asks for at least one card.
      */
     public function test_empty_submission_is_invalid(): void {
@@ -268,5 +292,28 @@ final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
         $this->setUser($this->getDataGenerator()->create_user());
         $this->render();
         $this->assertStringNotContainsString(get_string('unknownscoring', 'qtype_timeline', 'future'), $this->currentoutput);
+    }
+
+    /**
+     * The upgrade repairs answers that "Try again" had saved with escaped quotation marks.
+     */
+    public function test_upgrade_repairs_escaped_answers(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/upgradelib.php');
+        require_once($CFG->dirroot . '/question/type/timeline/db/upgrade.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $answer = '{"p":{"1":{"x":1776}},"e":[]}';
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category();
+        $question = $generator->create_question('timeline', 'scale', ['category' => $category->id]);
+        $this->start_attempt_at_question(\question_bank::load_question($question->id), 'immediatefeedback', 1);
+        $this->process_submission(['answer' => s($answer), '-submit' => 1]);
+        $this->save_quba();
+
+        set_config('version', 2026122401, 'qtype_timeline');
+        $this->assertTrue(xmldb_qtype_timeline_upgrade(2026122401));
+        $this->load_quba();
+        $this->assertSame($answer, $this->get_question_attempt()->get_last_qt_var('answer'));
     }
 }

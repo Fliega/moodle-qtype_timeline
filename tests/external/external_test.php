@@ -90,6 +90,53 @@ final class external_test extends \externallib_advanced_testcase {
     }
 
     /**
+     * Titles with a "<" are accepted by both services.
+     */
+    public function test_titles_with_less_than(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $context = \context_system::instance();
+        $changes = ['nodetitle.0' => 'pH<7 & "low"', 'edgefeedback.1' => 'Only if p<0.05 <b>holds</b>'];
+        $result = $this->try($context->id, 'causal', ['p' => ['1' => ['x' => 0.1, 'y' => 0.1]]], $changes);
+        $this->assertTrue($result['ok']);
+        $missed = json_decode($result['review'], true)['missed'];
+        $this->assertContains('Only if p<0.05 holds', array_column($missed, 'feedback'));
+        $json = \qtype_timeline_test_helper::form_json('hybrid', $changes + ['edgefrom.0' => 0]);
+        $result = check_draft::execute($context->id, $json);
+        $this->assertNotEmpty(external_api::clean_returnvalue(check_draft::execute_returns(), $result)['warnings']);
+    }
+
+    /**
+     * The try uses the scoring methods chosen on the form.
+     */
+    public function test_try_uses_the_chosen_scoring(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $contextid = \context_system::instance()->id;
+        $close = ['p' => ['1' => ['x' => 1776], '2' => ['x' => 1791], '3' => ['x' => 1815]]];
+        $this->assertSame([1.0, 0.9, 1.0], $this->credits($contextid, 'scale', $close, 'standard'));
+        $this->assertSame([1.0, 0.0, 1.0], $this->credits($contextid, 'scale', $close, 'allornothing'));
+
+        $links = ['p' => ['1' => ['x' => 0.1, 'y' => 0.1], '2' => ['x' => 0.5, 'y' => 0.5]], 'e' => [[1, 2, 0]]];
+        $this->assertGreaterThan(0, $this->try($contextid, 'causal', $links)['fraction']);
+        $this->assertEquals(0, $this->try($contextid, 'causal', $links, ['graphscoring' => 'exact'])['fraction']);
+    }
+
+    /**
+     * Credits of the real cards in a try.
+     *
+     * @param int $contextid Context.
+     * @param string $which Sample name.
+     * @param array $answer Answer.
+     * @param string $method Scoring of positions.
+     * @return float[]
+     */
+    private function credits(int $contextid, string $which, array $answer, string $method): array {
+        $result = $this->try($contextid, $which, $answer, ['axisscoring' => $method]);
+        return array_map(fn(array $card): float => (float)$card['scoretext'] / 100, array_slice($result['cards'], 0, 3));
+    }
+
+    /**
      * The checks come back as a list of warnings.
      */
     public function test_check(): void {

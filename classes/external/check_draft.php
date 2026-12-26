@@ -76,7 +76,7 @@ class check_draft extends external_api {
         return new external_single_structure([
             'warnings' => new external_multiple_structure(new external_single_structure([
                 'card' => new external_value(PARAM_INT, 'Card number on the form, 0 when the warning is not about one card'),
-                'message' => new external_value(PARAM_TEXT, 'Warning'),
+                'message' => new external_value(PARAM_RAW, 'Warning, plain text'),
             ])),
         ]);
     }

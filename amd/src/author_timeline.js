@@ -22,12 +22,12 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import Ajax from 'core/ajax';
 import Notification from 'core/notification';
 import Pending from 'core/pending';
 import Templates from 'core/templates';
 import {parseInterval, parseValue} from 'qtype_timeline/axis';
 import {Canvas, edgeKey, fill, loadStrings} from 'qtype_timeline/canvas_engine';
+import {request} from 'qtype_timeline/request';
 
 const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoemptycard', 'checksheading'];
 
@@ -35,7 +35,7 @@ const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoem
 const DRAFT_FIELDS = new RegExp('^(timelinemode|axis[a-z]*|tickinterval|minortickinterval|snaptoticks|orientation|relationtypes'
     + '|lane(label|color)|node(title|distractor|target|tolerance|targetend|endtolerance|lane|weight|layoutx|layouty)'
     + '|nodefeedback\\[\\d+\\]\\[text\\]|edge(from|to|label|weight|feedback)|falloff|lanemultiplier|orderfallback|ordercredit'
-    + '|labelmultiplier|transitive|transitivecredit|distractorpenalty|intervalscoring)(\\[\\d+\\])?$');
+    + '|labelmultiplier|transitive|transitivecredit|distractorpenalty|intervalscoring|axisscoring|graphscoring)(\\[\\d+\\])?$');
 
 /** Delay before the question on the form is checked again, in milliseconds. */
 const CHECK_DELAY = 600;
@@ -347,11 +347,11 @@ class AuthorEditor {
         const button = this.region('trycheck');
         button.disabled = true;
         try {
-            const result = await Promise.resolve(Ajax.call([{methodname: 'qtype_timeline_try_draft', args: {
+            const result = await request('qtype_timeline_try_draft', {
                 contextid: this.contextid,
                 formdata: this.formJson(),
                 response: JSON.stringify(this.tryResponse),
-            }}])[0]);
+            });
             this.message(result.ok ? '' : result.message);
             if (result.ok) {
                 const {html, js} = await Templates.renderForPromise('qtype_timeline/try_result', {
@@ -405,14 +405,15 @@ class AuthorEditor {
         const pending = this.checkPending;
         this.checkPending = null;
         try {
-            const result = await Promise.resolve(Ajax.call([{methodname: 'qtype_timeline_check_draft', args: {
+            const result = await request('qtype_timeline_check_draft', {
                 contextid: this.contextid,
                 formdata: this.formJson(),
-            }}])[0]);
+            });
             this.problems(result.warnings);
         } catch (error) {
             // The checks only advise; the form validates everything again when it is saved.
-            this.problems([]);
+            // That the session has ended has to be known before.
+            this.problems(error.errorcode === 'servicerequireslogin' ? [error] : []);
         } finally {
             pending?.resolve();
         }

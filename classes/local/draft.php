@@ -34,9 +34,9 @@ final class draft {
     private const FIELDS = ['timelinemode', 'axistype', 'axismin', 'axismax', 'axisunit', 'tickinterval', 'minortickinterval',
         'snaptoticks', 'orientation', 'axisweightpercent', 'relationtypes', 'falloff', 'lanemultiplier', 'orderfallback',
         'ordercredit', 'labelmultiplier', 'transitive', 'transitivecredit', 'distractorpenalty', 'intervalscoring',
-        'lanelabel', 'lanecolor', 'nodetitle', 'nodedistractor', 'nodetarget', 'nodetolerance', 'nodetargetend',
-        'nodeendtolerance', 'nodelane', 'nodeweight', 'nodelayoutx', 'nodelayouty', 'nodefeedback', 'edgefrom', 'edgeto',
-        'edgelabel', 'edgeweight', 'edgefeedback'];
+        'axisscoring', 'graphscoring', 'lanelabel', 'lanecolor', 'nodetitle', 'nodedistractor', 'nodetarget',
+        'nodetolerance', 'nodetargetend', 'nodeendtolerance', 'nodelane', 'nodeweight', 'nodelayoutx',
+        'nodelayouty', 'nodefeedback', 'edgefrom', 'edgeto', 'edgelabel', 'edgeweight', 'edgefeedback'];
 
     /** @var int Most fields read. */
     private const MAX_FIELDS = 3000;

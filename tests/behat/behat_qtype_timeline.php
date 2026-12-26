@@ -146,4 +146,14 @@ class behat_qtype_timeline extends behat_base {
         }
         $this->execute('behat_general::i_visit', [new moodle_url('/question/bank/editquestion/question.php', $params)]);
     }
+
+    /**
+     * Ends the session of the person, as a timeout does, while the page stays open.
+     *
+     * @When /^the session behind the timeline form ends$/
+     */
+    public function the_session_ends(): void {
+        global $CFG;
+        $this->getSession()->setCookie('MoodleSession' . $CFG->sessioncookie, null);
+    }
 }

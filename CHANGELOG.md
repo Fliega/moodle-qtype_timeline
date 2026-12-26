@@ -2,6 +2,20 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 2.0.2
+
+### Fixed
+- In a quiz with several tries, "Clear incorrect responses" emptied the whole canvas for the next try and also lost the
+  cards that were right. Now only wrong cards and arrows go back. The update repairs answers that were stored damaged;
+  attempts that were already graded get their marks back when they are regraded.
+- The editing form stays open when the session has ended. Until now the check in the background sent the author to the
+  login page, and everything typed was lost. Requests to a server that does not answer end after a minute.
+- *Try it as a student* and the checks work with titles such as "pH<7". They failed on Moodle 4.5, and Moodle 5.3 showed
+  the title cut off.
+- *Try it as a student* uses the scoring methods chosen on the form. It always graded with the standard methods.
+- Feedback for arrows, and feedback from a pasted or imported table, is no longer cut at a "<", as in "p<0.05".
+- The quiz statistics show "&" in card titles instead of "&amp;amp;".
+
 ## 2.0.1
 
 ### Security

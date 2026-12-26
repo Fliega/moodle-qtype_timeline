@@ -598,7 +598,7 @@ class qtype_timeline_edit_form extends question_edit_form {
             'edgeto' => ['type' => PARAM_INT],
             'edgelabel' => ['type' => PARAM_TEXT],
             'edgeweight' => ['type' => PARAM_RAW_TRIMMED, 'default' => '1'],
-            'edgefeedback' => ['type' => PARAM_TEXT],
+            'edgefeedback' => ['type' => PARAM_RAW_TRIMMED],
             'edgegroup' => ['hideif' => ['timelinemode', 'eq', mode::SCALE], 'helpbutton' => ['edgen', 'qtype_timeline']],
         ];
         $count = max(self::START_EDGES, count($this->question->options->edges ?? []));

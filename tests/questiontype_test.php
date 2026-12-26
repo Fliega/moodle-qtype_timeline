@@ -247,6 +247,10 @@ final class questiontype_test extends \advanced_testcase {
         $scale = $qtype->get_possible_responses(\qtype_timeline_test_helper::question_data('scale'));
         $this->assertSame([1, 2, 3, 4], array_keys($scale));
         $this->assertSame(['correct', 'wronglane', 'early', 'late', 'misplaced', 'unplaced'], array_keys($scale[1]));
+        // The statistics report escapes the texts itself.
+        $data = \qtype_timeline_test_helper::question_data('scale');
+        reset($data->options->nodes)->title = 'Water & salt';
+        $this->assertStringStartsWith('Water & salt: ', reset($qtype->get_possible_responses($data)[1])->responseclass);
         // Every class the question reports has a possible response.
         $question = \qtype_timeline_test_helper::make('scale');
         $answer = ['answer' => json_encode(['p' => ['1' => ['x' => 1700], '2' => ['x' => 1850], '4' => ['x' => 1800]]])];

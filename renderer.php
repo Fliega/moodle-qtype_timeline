@@ -30,6 +30,7 @@ use qtype_timeline\grading\edge_result;
 use qtype_timeline\local\axis;
 use qtype_timeline\local\card;
 use qtype_timeline\local\mode;
+use qtype_timeline\local\plain_text;
 use qtype_timeline\local\response;
 use qtype_timeline\local\review_data;
 
@@ -103,6 +104,27 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                 $question->get_validation_error($qa->get_last_qt_data()),
                 ['class' => 'validationerror']
             );
+        }
+        return $output;
+    }
+
+    #[\Override]
+    public function clear_wrong(question_attempt $qa) {
+        $response = $qa->get_last_qt_data();
+        if (!$response) {
+            return '';
+        }
+        /** @var qtype_timeline_question $question */
+        $question = $qa->get_question();
+        $response = $question->clear_wrong_from_response($response);
+        $output = '';
+        // The base class escapes twice, which breaks the JSON, and writes nothing when every card is wrong.
+        foreach (['answer', 'numbering'] as $name) {
+            $output .= html_writer::empty_tag('input', [
+                'type' => 'hidden',
+                'name' => $qa->get_qt_field_name($name),
+                'value' => $response[$name] ?? '',
+            ]);
         }
         return $output;
     }
@@ -218,7 +240,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                 'nodefeedback',
                 $card->id
             )),
-            fn(string $text): string => format_string($text, true, ['context' => $context, 'escape' => false]),
+            fn(string $text): string => plain_text::format($text, ['context' => $context]),
         );
         return review_data::renumber($review, $question->get_shown_numbers());
     }

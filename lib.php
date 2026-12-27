@@ -29,7 +29,7 @@ declare(strict_types=1);
  * Serves the files of card content and card feedback.
  *
  * Access is checked by question_pluginfile() through the question attempt,
- * which calls qtype_timeline_question::check_file_access().
+ * which calls qtype_timeline_question::check_file_access(). The address names a card by its place in the bank.
  *
  * @param stdClass $course Course.
  * @param stdClass $cm Course module.
@@ -42,5 +42,6 @@ declare(strict_types=1);
 function qtype_timeline_pluginfile($course, $cm, $context, $filearea, $args, $forcedownload, array $options = []) {
     global $CFG;
     require_once($CFG->libdir . '/questionlib.php');
+    $args = \qtype_timeline\local\card_files::resolve($filearea, $args);
     question_pluginfile($course, $context, 'qtype_timeline', $filearea, $args, $forcedownload, $options);
 }

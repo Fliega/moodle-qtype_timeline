@@ -156,4 +156,57 @@ class behat_qtype_timeline extends behat_base {
         global $CFG;
         $this->getSession()->setCookie('MoodleSession' . $CFG->sessioncookie, null);
     }
+
+    /**
+     * Gives every card a picture of its own in the text and in the feedback. The width in pixels is the number of the card.
+     *
+     * @Given /^the cards of the timeline question "(?P<name>[^"]*)" have pictures$/
+     * @param string $name Name of the question.
+     */
+    public function the_cards_of_the_timeline_question_have_pictures(string $name): void {
+        global $DB;
+        $questionid = $DB->get_field('question', 'id', ['name' => $name, 'qtype' => 'timeline'], MUST_EXIST);
+        $contextid = question_bank::load_question($questionid)->contextid;
+        foreach ($DB->get_records('qtype_timeline_nodes', ['questionid' => $questionid]) as $node) {
+            $image = imagecreatetruecolor((int)$node->sortorder, 1);
+            ob_start();
+            imagepng($image);
+            $png = ob_get_clean();
+            $html = '<p><img src="@@PLUGINFILE@@/picture.png" alt="Picture ' . s($node->title) . '"></p>';
+            $DB->update_record('qtype_timeline_nodes', (object)['id' => $node->id, 'content' => $html, 'feedback' => $html]);
+            foreach (['nodecontent', 'nodefeedback'] as $area) {
+                get_file_storage()->create_file_from_string([
+                    'contextid' => $contextid, 'component' => 'qtype_timeline', 'filearea' => $area,
+                    'itemid' => $node->id, 'filepath' => '/', 'filename' => 'picture.png',
+                ], $png);
+            }
+        }
+        question_bank::notify_question_edited($questionid);
+    }
+
+    /**
+     * Checks that a number of pictures was delivered, and that each one belongs to its card.
+     *
+     * @Then /^"(?P<count>\d+)" pictures of the timeline question "(?P<name>[^"]*)" should be loaded in "(?P<selector>[^"]*)"$/
+     * @param string $count Number of pictures.
+     * @param string $name Name of the question.
+     * @param string $selector CSS selector of the region.
+     */
+    public function pictures_of_the_timeline_question_should_be_loaded(string $count, string $name, string $selector): void {
+        global $DB;
+        $questionid = $DB->get_field('question', 'id', ['name' => $name, 'qtype' => 'timeline'], MUST_EXIST);
+        $widths = [];
+        foreach ($DB->get_records('qtype_timeline_nodes', ['questionid' => $questionid]) as $node) {
+            $widths['Picture ' . $node->title] = (int)$node->sortorder;
+        }
+        $this->spin(function () use ($count, $widths, $selector) {
+            $found = (array)$this->evaluate_script('Array.from(document.querySelectorAll('
+                . json_encode($selector . ' img[src*="/qtype_timeline/"]') . ')).map(image => [image.alt, image.naturalWidth])');
+            $right = array_filter($found, fn(array $image): bool => ($widths[$image[0]] ?? -1) === (int)$image[1]);
+            if (count($found) !== (int)$count || count($right) !== (int)$count) {
+                throw new ExpectationException('Pictures and their widths: ' . json_encode($found), $this->getSession());
+            }
+            return true;
+        });
+    }
 }

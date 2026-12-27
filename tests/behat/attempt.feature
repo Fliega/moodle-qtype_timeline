@@ -64,6 +64,25 @@ Feature: Answer timeline questions
     And the timeline card "Peak of cases" should be described as "Off by +4 steps"
     And I should see "Missing arrow" in the ".qtype_timeline-edgerow.qtype_timeline-is-missed" "css_element"
 
+  Scenario: Pictures of cards are shown in the attempt and in the review
+    Given the following "activities" exist:
+      | activity | name   | course | idnumber |
+      | quiz     | Quiz 1 | C1     | quiz1    |
+    And quiz "Quiz 1" contains the following questions:
+      | question | page |
+      | Scale    | 1    |
+    And the cards of the timeline question "Scale" have pictures
+    And I am on the "Quiz 1" "quiz activity" page logged in as "student"
+    When I press "Attempt quiz"
+    Then "4" pictures of the timeline question "Scale" should be loaded in ".que.timeline"
+    And I press "enter" on the timeline card "Declaration of Independence"
+    And I press "Finish attempt ..."
+    And I press "Submit all and finish"
+    And I click on "Submit" "button" in the "Submit all your answers and finish?" "dialogue"
+    # The additional card was rightly left in the bank and is not listed.
+    And "3" pictures of the timeline question "Scale" should be loaded in ".que.timeline .specificfeedback"
+    And "4" pictures of the timeline question "Scale" should be loaded in ".que.timeline .formulation"
+
   Scenario: Cards can be dragged to the canvas and back
     Given I am on the "Lanes" "core_question > preview" page logged in as "teacher"
     When I drag the timeline card "Moon landing" to the canvas

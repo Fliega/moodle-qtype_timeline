@@ -171,7 +171,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                 $qa,
                 'qtype_timeline',
                 'nodecontent',
-                $card->id
+                $shownnumbers[$number]
             );
             $cards[] = [
                 'number' => $shownnumbers[$number],
@@ -238,7 +238,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                 $qa,
                 'qtype_timeline',
                 'nodefeedback',
-                $card->id
+                $question->get_shown_numbers()[$card->number]
             )),
             fn(string $text): string => plain_text::format($text, ['context' => $context]),
         );
@@ -315,10 +315,10 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             $card = $question->cards[$number];
             $cardresult = $result->axis?->cards[$number] ?? null;
             $placed = (bool)$response->get_placement($number);
+            if (!$question->lists_card($number, $response, $showstatus)) {
+                continue;
+            }
             if ($card->isdistractor) {
-                if (!$placed && $showstatus) {
-                    continue;
-                }
                 $status = card_result::DISTRACTOR_PLACED;
             } else {
                 $status = $cardresult?->status ?? ($placed ? 'placed' : card_result::UNPLACED);
@@ -339,7 +339,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                     $qa,
                     'qtype_timeline',
                     'nodefeedback',
-                    $card->id
+                    $question->get_shown_numbers()[$number]
                 ),
             ];
         }

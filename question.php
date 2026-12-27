@@ -644,13 +644,30 @@ class qtype_timeline_question extends question_graded_automatically {
         return scoring::unknown($this->gradingconfig, $this->timelinemode);
     }
 
+    /**
+     * Whether the feedback names a card. An additional card that was left in the bank, where it belongs, is no news.
+     *
+     * @param int $number Number of the card.
+     * @param response $response Response.
+     * @param bool $correctness Whether the status of the cards is shown.
+     * @return bool
+     */
+    public function lists_card(int $number, response $response, bool $correctness): bool {
+        return !$response->is_empty()
+            && (!$this->cards[$number]->isdistractor || $response->get_placement($number) || !$correctness);
+    }
+
     #[\Override]
     public function check_file_access($qa, $options, $component, $filearea, $args, $forcedownload) {
-        if ($component === 'qtype_timeline' && $filearea === 'nodecontent') {
-            return true;
-        }
-        if ($component === 'qtype_timeline' && $filearea === 'nodefeedback') {
-            return (bool)$options->feedback;
+        if ($component === 'qtype_timeline') {
+            $ids = array_map(fn(card $card): int => (int)$card->id, $this->cards);
+            $number = array_search((int)reset($args), $ids, true);
+            return $number !== false && match ($filearea) {
+                'nodecontent' => true,
+                'nodefeedback' => $options->feedback
+                    && $this->lists_card($number, $this->parse_response($qa->get_last_qt_data()), (bool)$options->correctness),
+                default => false,
+            };
         }
         if (
             $component === 'question' && in_array(

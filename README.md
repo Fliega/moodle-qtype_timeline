@@ -88,8 +88,8 @@ Moodle page and loads no external scripts or services.
 
 | What | How much, version 2.0.2 |
 | --- | --- |
-| Unit tests | 192 tests with 1,855 checks, on Moodle 4.5 (PostgreSQL) and 5.3 (PostgreSQL, MariaDB) |
-| Browser tests | 15 scenarios with 266 steps in Chrome on Moodle 5.3, among them keyboard, touch and an accessibility check |
+| Unit tests | 194 tests with 1,891 checks, on Moodle 4.5 (PostgreSQL) and 5.3 (PostgreSQL, MariaDB) |
+| Browser tests | 16 scenarios with 283 steps in Chrome on Moodle 5.3, among them keyboard, touch and an accessibility check |
 | Trial with realistic data | 300 students, 12 questions of all modes, two quizzes with about 300 attempts each: marks, reports, regrading, backup and two restores, copy, course reset and deletion of personal data. 26,000 answers of four question types regraded together, only marks of damaged answers changed |
 | Update | Update from 2.0.1 with 298 attempts per quiz: marks and texts compared before and after, only damaged answers changed; 50,000 damaged answers repaired in 48 seconds |
 | Outages | Slow, hanging and refusing server and an ended session while the editing form is open: no request sent twice, nothing typed is lost |

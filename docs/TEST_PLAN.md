@@ -100,6 +100,13 @@ Cases marked (automatic) are also covered by a unit or browser test. Try them by
 - [ ] TP-41 Switch off "Whether correct". The status of cards and arrows is gone. (automatic)
 - [ ] TP-42 Switch off "Marks". No score appears in the feedback list.
 - [ ] TP-43 During an attempt, the page source contains no targets, tolerances or weights. (automatic)
+- [ ] TP-45 Put a picture into the text of each of four cards and start an attempt. All pictures are shown. In their
+  addresses (".../qtype_timeline/nodecontent/attempt/question/number/file") the numbers are 1 to 4 in the order of the
+  card bank, not the order in which the cards were entered. (automatic)
+- [ ] TP-46 Copy the address of a picture from TP-45. Change the number to 5 and to the id of the card in the table
+  `qtype_timeline_nodes`: not found. Change "nodecontent" to "nodefeedback" during the attempt: not found. (automatic)
+- [ ] TP-47 Put a picture into the feedback of the cards, submit and open the review, then switch off "Specific feedback"
+  and load the address of such a picture again. It is shown before and refused afterwards. (automatic)
 - [ ] TP-44 Write the feedback "Wrong when p<0.05 & n>30" for an arrow, save, answer wrongly. The whole text appears.
   (automatic)
 

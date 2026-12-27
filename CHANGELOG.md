@@ -4,6 +4,13 @@ All notable changes to the Timeline question type are listed here.
 
 ## 2.0.2
 
+### Security
+- The addresses of pictures in cards contained the numbers under which the cards are stored. These follow the order in
+  which the author entered them, which is often the right one. The addresses now contain the place of the card in the
+  shuffled bank. Questions and attempts need no change.
+- Files of a card are given out only for cards of the question in the attempt, and files of feedback only for cards whose
+  feedback is shown at that moment.
+
 ### Fixed
 - The editing form showed tolerance 0 and weight 1 for every card and weight 1 for every arrow, whatever was stored. Who
   opened a question and saved it, even without a change, replaced the stored values and so changed the marks. Now the form

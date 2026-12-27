@@ -119,6 +119,11 @@ Cases marked (automatic) are also covered by a unit or browser test. Try them by
 - [ ] TP-57 Stop the web server while the form is open and change a target. The form stays usable; the check works again
   when the server is back.
 - [ ] TP-58 Open the question as `...tutor`. The editing form is refused.
+- [ ] TP-59 Open a question whose cards have the tolerances 0.5, 3 and 7 and the weights 2, 0.5 and 0, a schedule with
+  "7 min" and "1 h 30 min", an end tolerance of "3 min" and no minor ticks, and a map whose arrows have the weights 2,
+  0.5 and 5. The form shows these values. Save without a change, once directly and once after "add more" of cards, tracks
+  and arrows: the XML export and the marks are the same as before. Repeat it with a duplicate of the quiz and with an
+  import of the export. (partly automatic)
 
 ## Reports, regrading and copies, as a teacher
 

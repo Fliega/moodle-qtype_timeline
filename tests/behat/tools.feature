@@ -70,7 +70,7 @@ Feature: Authoring tools on the timeline question form
     And I press "Apply to selected cards"
     Then I should see "2 cards changed"
     And the field "id_nodetolerance_0" matches value "3"
-    And the field "id_nodetolerance_1" matches value "0"
+    And the field "id_nodetolerance_1" matches value "1"
     And the field "id_nodetolerance_2" matches value "3"
     And I set the field "id_nodetarget_0" to "1800"
     And I press "Sort cards by position"

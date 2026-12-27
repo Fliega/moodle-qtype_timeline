@@ -5,6 +5,12 @@ All notable changes to the Timeline question type are listed here.
 ## 2.0.2
 
 ### Fixed
+- The editing form showed tolerance 0 and weight 1 for every card and weight 1 for every arrow, whatever was stored. Who
+  opened a question and saved it, even without a change, replaced the stored values and so changed the marks. Now the form
+  shows what is stored. **Please check the tolerance and the weights of questions that were edited since they were first
+  created:** values that were replaced cannot be recognised by the update. An earlier version of the question in the
+  question bank still has them. After a correction, regrade the quiz.
+- An axis without minor ticks got minor ticks at a distance of 1 when the question was opened and saved.
 - In a quiz with several tries, "Clear incorrect responses" emptied the whole canvas for the next try and also lost the
   cards that were right. Now only wrong cards and arrows go back. The update repairs answers that were stored damaged;
   attempts that were already graded get their marks back when they are regraded.

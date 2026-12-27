@@ -40,6 +40,7 @@ Feature: Create timeline questions
     And I press "id_submitbutton"
     And I choose "Edit question" action for "Revolutions" in the question bank
     And the field "id_nodetarget_0" matches value "1796"
+    And the field "id_nodetolerance_0" matches value "2"
     And the field "id_nodetarget_1" matches value "1850"
 
   Scenario: Arrows drawn on the canvas fill the arrow rows

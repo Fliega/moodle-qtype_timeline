@@ -71,6 +71,9 @@ Cases marked (automatic) are also covered by a unit or browser test. Try them by
 - [ ] TP-09 Export the question bank category as Moodle XML and import it into another quiz. The preview looks the same.
 - [ ] TP-10 Open an attempt with 390 pixels width. Tap a card, then the canvas. The card is placed there. (automatic)
 - [ ] TP-11 Look at the browser console on the attempt, the review and the form. No errors of the plugin.
+- [ ] TP-69 On Moodle 4.5, move a card in an attempt, open the review, and use *Try it as a student* in the form, each
+  with 390 and with 1366 pixels width. No announcement for screen readers is visible, every state is a coloured badge,
+  and the buttons do not touch.
 
 ## Answering, as a student
 

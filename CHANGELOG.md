@@ -28,6 +28,9 @@ All notable changes to the Timeline question type are listed here.
 - *Try it as a student* uses the scoring methods chosen on the form. It always graded with the standard methods.
 - Feedback for arrows, and feedback from a pasted or imported table, is no longer cut at a "<", as in "p<0.05".
 - The quiz statistics show "&" in card titles instead of "&amp;amp;".
+- On Moodle 4.5, the messages for screen readers were visible below the canvas, states had no colour, and the buttons of
+  the toolbar touched each other. The question, the review and the form look the same as on Moodle 5.3 now.
+- Every move of a card wrote an error to the browser console.
 
 ## 2.0.1
 

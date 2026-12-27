@@ -2,6 +2,36 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 2.0.2
+
+### Security
+- The addresses of pictures in cards contained the numbers under which the cards are stored. These follow the order in
+  which the author entered them, which is often the right one. The addresses now contain the place of the card in the
+  shuffled bank. Questions and attempts need no change.
+- Files of a card are given out only for cards of the question in the attempt, and files of feedback only for cards whose
+  feedback is shown at that moment.
+
+### Fixed
+- The editing form showed tolerance 0 and weight 1 for every card and weight 1 for every arrow, whatever was stored. Who
+  opened a question and saved it, even without a change, replaced the stored values and so changed the marks. Now the form
+  shows what is stored. **Please check the tolerance and the weights of questions that were edited since they were first
+  created:** values that were replaced cannot be recognised by the update. An earlier version of the question in the
+  question bank still has them. After a correction, regrade the quiz.
+- An axis without minor ticks got minor ticks at a distance of 1 when the question was opened and saved.
+- In a quiz with several tries, "Clear incorrect responses" emptied the whole canvas for the next try and also lost the
+  cards that were right. Now only wrong cards and arrows go back. The update repairs answers that were stored damaged;
+  attempts that were already graded get their marks back when they are regraded.
+- The editing form stays open when the session has ended. Until now the check in the background sent the author to the
+  login page, and everything typed was lost. Requests to a server that does not answer end after a minute.
+- *Try it as a student* and the checks work with titles such as "pH<7". They failed on Moodle 4.5, and Moodle 5.3 showed
+  the title cut off.
+- *Try it as a student* uses the scoring methods chosen on the form. It always graded with the standard methods.
+- Feedback for arrows, and feedback from a pasted or imported table, is no longer cut at a "<", as in "p<0.05".
+- The quiz statistics show "&" in card titles instead of "&amp;amp;".
+- On Moodle 4.5, the messages for screen readers were visible below the canvas, states had no colour, and the buttons of
+  the toolbar touched each other. The question, the review and the form look the same as on Moodle 5.3 now.
+- Every move of a card wrote an error to the browser console.
+
 ## 2.0.1
 
 ### Security

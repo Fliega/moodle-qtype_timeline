@@ -17,6 +17,7 @@
 namespace qtype_timeline;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use qtype_timeline\local\card_files;
 use question_hint_with_parts;
 use question_state;
 
@@ -28,6 +29,7 @@ require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
 
 #[CoversClass(\qtype_timeline_question::class)]
 #[CoversClass(\qtype_timeline_renderer::class)]
+#[CoversClass(card_files::class)]
 /**
  * Walks attempts through the question engine and checks states, marks and output.
  *
@@ -38,6 +40,7 @@ require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
  *
  * @covers \qtype_timeline_question
  * @covers \qtype_timeline_renderer
+ * @covers \qtype_timeline\local\card_files
  */
 final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
     /**
@@ -217,6 +220,30 @@ final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
     }
 
     /**
+     * "Try again" sends the right cards back as readable JSON, and an empty answer when every card is wrong.
+     */
+    public function test_try_again_fields_of_cleared_answer(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $answers = [
+            '{"p":{"1":{"x":1776},"2":{"x":1850}},"e":[]}' => ['p' => [1 => ['x' => 1776]], 'e' => []],
+            '{"p":{"1":{"x":1850},"2":{"x":1710}},"e":[]}' => null,
+        ];
+        foreach ($answers as $answer => $expected) {
+            $question = \qtype_timeline_test_helper::make('scale');
+            $question->hints = [new question_hint_with_parts(1, 'Try again.', FORMAT_HTML, true, true)];
+            $this->start_attempt_at_question($question, 'interactive', 3);
+            $this->process_submission(['answer' => $answer, '-submit' => 1]);
+            $this->render();
+            $name = preg_quote($this->quba->get_field_prefix($this->slot) . 'answer', '/');
+            $this->assertSame(1, preg_match("/<input[^>]*name=\"$name\"[^>]*value=\"([^\"]*)\"/", $this->currentoutput, $matches));
+            $value = htmlspecialchars_decode($matches[1], ENT_QUOTES);
+            $this->assertEquals($expected, json_decode($value, true));
+            $this->assertSame($expected === null, $value === '');
+        }
+    }
+
+    /**
      * Submitting an empty canvas for checking asks for at least one card.
      */
     public function test_empty_submission_is_invalid(): void {
@@ -268,5 +295,156 @@ final class walkthrough_test extends \qbehaviour_walkthrough_test_base {
         $this->setUser($this->getDataGenerator()->create_user());
         $this->render();
         $this->assertStringNotContainsString(get_string('unknownscoring', 'qtype_timeline', 'future'), $this->currentoutput);
+    }
+
+    /**
+     * The upgrade repairs answers that "Try again" had saved with escaped quotation marks.
+     */
+    public function test_upgrade_repairs_escaped_answers(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/upgradelib.php');
+        require_once($CFG->dirroot . '/question/type/timeline/db/upgrade.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $answer = '{"p":{"1":{"x":1776}},"e":[]}';
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category();
+        $question = $generator->create_question('timeline', 'scale', ['category' => $category->id]);
+        $this->start_attempt_at_question(\question_bank::load_question($question->id), 'immediatefeedback', 1);
+        $this->process_submission(['answer' => s($answer), '-submit' => 1]);
+        $this->save_quba();
+
+        set_config('version', 2026122401, 'qtype_timeline');
+        $this->assertTrue(xmldb_qtype_timeline_upgrade(2026122401));
+        $this->load_quba();
+        $this->assertSame($answer, $this->get_question_attempt()->get_last_qt_var('answer'));
+    }
+
+    /**
+     * Create a question whose cards have pictures, named after the order in which the author entered them.
+     *
+     * @return \stdClass Question from the generator.
+     */
+    private function create_question_with_pictures(): \stdClass {
+        global $DB;
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category();
+        $question = $generator->create_question('timeline', 'scale', ['category' => $category->id]);
+        foreach ($DB->get_records('qtype_timeline_nodes', ['questionid' => $question->id], 'sortorder') as $node) {
+            $picture = '<p><img src="@@PLUGINFILE@@/picture.png" alt=""></p>';
+            $DB->update_record('qtype_timeline_nodes', (object)['id' => $node->id, 'content' => $picture, 'feedback' => $picture]);
+            foreach (['nodecontent', 'nodefeedback'] as $area) {
+                get_file_storage()->create_file_from_string([
+                    'contextid' => $category->contextid, 'component' => 'qtype_timeline', 'filearea' => $area,
+                    'itemid' => $node->id, 'filepath' => '/', 'filename' => 'picture.png',
+                ], "$area of $node->id");
+            }
+        }
+        \question_bank::notify_question_edited($question->id);
+        return $question;
+    }
+
+    /**
+     * Numbers of the cards in the addresses of pictures.
+     *
+     * @param string $html HTML of the page.
+     * @param string $area File area.
+     * @return int[]
+     */
+    private static function picture_numbers(string $html, string $area): array {
+        $html = str_replace('\/', '/', html_entity_decode($html, ENT_QUOTES));
+        preg_match_all("~/qtype_timeline/$area/\d+/\d+/(\d+)/picture\.png~", $html, $matches);
+        return array_map('intval', $matches[1]);
+    }
+
+    /**
+     * The addresses of pictures name the cards by their place in the bank, and lead to the file of the same card.
+     */
+    public function test_addresses_of_pictures_do_not_tell_the_order_of_the_author(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $question = \question_bank::load_question($this->create_question_with_pictures()->id);
+        $this->start_attempt_at_question($question, 'deferredfeedback', 1);
+        $this->save_quba();
+        $this->load_quba();
+        $this->render();
+        $this->assertSame([1, 2, 3, 4], self::picture_numbers($this->currentoutput, 'nodecontent'));
+
+        $question = $this->get_question_attempt()->get_question();
+        $order = $question->get_card_order();
+        foreach ($order as $index => $number) {
+            $args = [(string)$this->quba->get_id(), (string)$this->slot, (string)($index + 1), 'picture.png'];
+            $resolved = card_files::resolve('nodecontent', $args);
+            $this->assertSame([$args[0], $args[1], (string)$question->cards[$number]->id, 'picture.png'], $resolved);
+            $this->assertTrue($this->get_question_attempt()->check_file_access(
+                $this->displayoptions,
+                'qtype_timeline',
+                'nodecontent',
+                array_slice($resolved, 2),
+                false
+            ));
+        }
+        // The id of a card, a place that does not exist and attempts that do not exist lead nowhere.
+        $usage = (string)$this->quba->get_id();
+        $slot = (string)$this->slot;
+        $id = (string)$question->cards[1]->id;
+        foreach ([[$usage, $slot, $id], [$usage, $slot, '0'], [$usage, $slot, '5'], [$usage, $slot, 'x']] as $args) {
+            $this->assertSame('0', card_files::resolve('nodecontent', [...$args, 'picture.png'])[2]);
+        }
+        foreach ([[$usage, '99', '1'], ['0', '1', '1'], ['99999999', '1', '1'], ['preview', '1', '1'], [$usage], []] as $args) {
+            $this->assertSame($args, card_files::resolve('nodecontent', $args));
+        }
+
+        // The review names the pictures of the feedback in the same way.
+        $this->process_submission($question->get_correct_response());
+        $this->quba->finish_all_questions();
+        $this->displayoptions->feedback = \question_display_options::VISIBLE;
+        $this->displayoptions->correctness = \question_display_options::HIDDEN;
+        $this->render();
+        $this->assertSame([1, 2, 3, 4], self::picture_numbers($this->currentoutput, 'nodefeedback'));
+    }
+
+    /**
+     * Files are given out only for cards of this question, and those of the feedback only while it is shown.
+     */
+    public function test_access_to_pictures(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $other = \question_bank::load_question($this->create_question_with_pictures()->id);
+        $question = \question_bank::load_question($this->create_question_with_pictures()->id);
+        $this->start_attempt_at_question($question, 'deferredfeedback', 1);
+        $this->save_quba();
+        $options = $this->displayoptions;
+        $check = fn(string $area, int $id): bool => $this->get_question_attempt()->check_file_access(
+            $options,
+            'qtype_timeline',
+            $area,
+            [(string)$id, 'picture.png'],
+            false
+        );
+        $this->assertTrue($check('nodecontent', $question->cards[1]->id));
+        $this->assertFalse($check('nodecontent', $other->cards[1]->id));
+        $this->assertFalse($check('nodecontent', 0));
+
+        // Nothing was answered: the feedback of the cards is not on the page.
+        $options->feedback = \question_display_options::VISIBLE;
+        $this->assertFalse($check('nodefeedback', $question->cards[1]->id));
+
+        $this->process_submission($question->get_correct_response());
+        $this->quba->finish_all_questions();
+        $distractor = array_values(array_filter($question->cards, fn($card) => $card->isdistractor))[0];
+        foreach ([[true, true], [true, false], [false, true]] as [$feedback, $correctness]) {
+            $options->feedback = (int)$feedback;
+            $options->correctness = (int)$correctness;
+            $this->assertSame($feedback, $check('nodefeedback', $question->cards[1]->id));
+            // The additional card was left in the bank, where it belongs, so it is not listed.
+            $this->assertSame($feedback && !$correctness, $check('nodefeedback', $distractor->id));
+            $this->assertFalse($check('nodefeedback', $other->cards[1]->id));
+            $this->render();
+            $this->assertCount(
+                count(array_filter($question->cards, fn($card) => $check('nodefeedback', $card->id))),
+                self::picture_numbers($this->currentoutput, 'nodefeedback')
+            );
+        }
     }
 }

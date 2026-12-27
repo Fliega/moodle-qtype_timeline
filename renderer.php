@@ -30,6 +30,7 @@ use qtype_timeline\grading\edge_result;
 use qtype_timeline\local\axis;
 use qtype_timeline\local\card;
 use qtype_timeline\local\mode;
+use qtype_timeline\local\plain_text;
 use qtype_timeline\local\response;
 use qtype_timeline\local\review_data;
 
@@ -107,6 +108,27 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         return $output;
     }
 
+    #[\Override]
+    public function clear_wrong(question_attempt $qa) {
+        $response = $qa->get_last_qt_data();
+        if (!$response) {
+            return '';
+        }
+        /** @var qtype_timeline_question $question */
+        $question = $qa->get_question();
+        $response = $question->clear_wrong_from_response($response);
+        $output = '';
+        // The base class escapes twice, which breaks the JSON, and writes nothing when every card is wrong.
+        foreach (['answer', 'numbering'] as $name) {
+            $output .= html_writer::empty_tag('input', [
+                'type' => 'hidden',
+                'name' => $qa->get_qt_field_name($name),
+                'value' => $response[$name] ?? '',
+            ]);
+        }
+        return $output;
+    }
+
     /**
      * Whether the current user may edit the question (and so should hear about grading problems).
      *
@@ -149,7 +171,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                 $qa,
                 'qtype_timeline',
                 'nodecontent',
-                $card->id
+                $shownnumbers[$number]
             );
             $cards[] = [
                 'number' => $shownnumbers[$number],
@@ -216,9 +238,9 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                 $qa,
                 'qtype_timeline',
                 'nodefeedback',
-                $card->id
+                $question->get_shown_numbers()[$card->number]
             )),
-            fn(string $text): string => format_string($text, true, ['context' => $context, 'escape' => false]),
+            fn(string $text): string => plain_text::format($text, ['context' => $context]),
         );
         return review_data::renumber($review, $question->get_shown_numbers());
     }
@@ -293,10 +315,10 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             $card = $question->cards[$number];
             $cardresult = $result->axis?->cards[$number] ?? null;
             $placed = (bool)$response->get_placement($number);
+            if (!$question->lists_card($number, $response, $showstatus)) {
+                continue;
+            }
             if ($card->isdistractor) {
-                if (!$placed && $showstatus) {
-                    continue;
-                }
                 $status = card_result::DISTRACTOR_PLACED;
             } else {
                 $status = $cardresult?->status ?? ($placed ? 'placed' : card_result::UNPLACED);
@@ -317,7 +339,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
                     $qa,
                     'qtype_timeline',
                     'nodefeedback',
-                    $card->id
+                    $question->get_shown_numbers()[$number]
                 ),
             ];
         }

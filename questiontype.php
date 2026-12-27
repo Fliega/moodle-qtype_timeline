@@ -444,7 +444,7 @@ class qtype_timeline extends question_type {
             $parts[$number] = [];
             foreach (response_classes::card_classes($card, $hasaxis) as $class => $fraction) {
                 $parts[$number][$class] = new question_possible_response(
-                    format_string($card->title) . ': ' . get_string('class' . $class, 'qtype_timeline'),
+                    format_string($card->title, true, ['escape' => false]) . ': ' . get_string('class' . $class, 'qtype_timeline'),
                     $fraction
                 );
             }

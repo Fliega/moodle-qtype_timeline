@@ -70,7 +70,7 @@ Feature: Authoring tools on the timeline question form
     And I press "Apply to selected cards"
     Then I should see "2 cards changed"
     And the field "id_nodetolerance_0" matches value "3"
-    And the field "id_nodetolerance_1" matches value "0"
+    And the field "id_nodetolerance_1" matches value "1"
     And the field "id_nodetolerance_2" matches value "3"
     And I set the field "id_nodetarget_0" to "1800"
     And I press "Sort cards by position"
@@ -117,3 +117,15 @@ Feature: Authoring tools on the timeline question form
     And I press "Edit the answer"
     And the timeline card "Declaration of Independence" should be described as "at 1776"
     And the field "id_nodetarget_0" matches value "1776"
+
+  @javascript
+  Scenario: The form stays open when the session has ended
+    Given the following "questions" exist:
+      | questioncategory | qtype    | name  | template |
+      | Test questions   | timeline | Scale | scale    |
+    And I am on the "Scale" "core_question > edit" page logged in as "teacher"
+    And I set the field "Question name" to "Three events"
+    When the session behind the timeline form ends
+    And I set the field "id_nodetarget_2" to "1790"
+    Then I should see "The session has been logged out or has expired."
+    And the field "Question name" matches value "Three events"

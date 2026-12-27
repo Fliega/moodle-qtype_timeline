@@ -598,7 +598,7 @@ class qtype_timeline_edit_form extends question_edit_form {
             'edgeto' => ['type' => PARAM_INT],
             'edgelabel' => ['type' => PARAM_TEXT],
             'edgeweight' => ['type' => PARAM_RAW_TRIMMED, 'default' => '1'],
-            'edgefeedback' => ['type' => PARAM_TEXT],
+            'edgefeedback' => ['type' => PARAM_RAW_TRIMMED],
             'edgegroup' => ['hideif' => ['timelinemode', 'eq', mode::SCALE], 'helpbutton' => ['edgen', 'qtype_timeline']],
         ];
         $count = max(self::START_EDGES, count($this->question->options->edges ?? []));
@@ -751,10 +751,21 @@ class qtype_timeline_edit_form extends question_edit_form {
         foreach (qtype_timeline::OPTION_FIELDS as $field) {
             $question->$field = $question->options->$field ?? null;
         }
+        if (mode::has_axis(mode::clean($question->timelinemode))) {
+            // No minor ticks: without a value the form would show its default.
+            $question->minortickinterval = (string)$question->minortickinterval;
+        }
         $qtype = new qtype_timeline();
         $arrays = $qtype->options_to_form_arrays($question);
         foreach ((array)$arrays as $field => $value) {
             $question->$field = $value;
+        }
+        // The default of a repeated field is kept under its full name, such as nodeweight[0], and wins over the list of stored
+        // values. So these values need their full names too, or the form shows the default and saving stores it.
+        foreach (['nodetolerance', 'nodeweight', 'edgeweight'] as $field) {
+            foreach ($arrays->$field ?? [] as $row => $value) {
+                $question->{"{$field}[{$row}]"} = $value;
+            }
         }
         // Card editors need draft file areas.
         foreach ($arrays->nodeid ?? [] as $row => $nodeid) {

@@ -211,7 +211,7 @@ final class card_table {
             $row[$column] = $cells[$column] ?? '';
         }
         $row['title'] = clean_param($row['title'], PARAM_TEXT);
-        $row['feedback'] = clean_param($row['feedback'], PARAM_TEXT);
+        $row['feedback'] = plain_text::clean($row['feedback']);
         if ($row['title'] === '') {
             $row['errors'][] = get_string('importnotitle', 'qtype_timeline');
         } else if (\core_text::strlen($row['title']) > 255) {

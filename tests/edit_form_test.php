@@ -148,6 +148,82 @@ final class edit_form_test extends \advanced_testcase {
     }
 
     /**
+     * Names of all samples.
+     *
+     * @return array
+     */
+    public static function sample_provider(): array {
+        return array_combine(
+            \qtype_timeline_test_helper::SAMPLES,
+            array_map(static fn(string $which): array => [$which], \qtype_timeline_test_helper::SAMPLES)
+        );
+    }
+
+    /**
+     * The form shows the stored values of every row, not the usual ones.
+     *
+     * @dataProvider sample_provider
+     * @param string $which Sample name.
+     */
+    #[DataProvider('sample_provider')]
+    public function test_stored_values_are_shown(string $which): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $data = \qtype_timeline_test_helper::question_data($which);
+        foreach (array_values($data->options->nodes) as $row => $node) {
+            $node->weight = 2.5 + $row;
+            $node->tolerance = $node->isdistractor ? 0 : 7 + $row;
+        }
+        foreach (array_values($data->options->edges) as $row => $edge) {
+            $edge->weight = 0.5 + $row;
+        }
+        $expected = (new \qtype_timeline())->options_to_form_arrays($data);
+        $checked = 0;
+        $fields = ['lanelabel', 'nodedistractor', 'nodetarget', 'nodetolerance', 'nodetargetend', 'nodeendtolerance', 'nodelane',
+            'nodeweight', 'edgegroup'];
+        foreach ($fields as $field) {
+            foreach ($expected->{$field === 'edgegroup' ? 'edgeweight' : $field} ?? [] as $row => $value) {
+                $name = $field === 'lanelabel' ? 'lanegroup' : $field;
+                $shown = $this->shown_values($data, "{$name}[{$row}]");
+                $full = $field === 'edgegroup' ? "edgeweight[{$row}]" : "{$field}[{$row}]";
+                $this->assertSame((string)$value, $shown[$full], $full);
+                $checked++;
+            }
+        }
+        $this->assertGreaterThan(20, $checked);
+    }
+
+    /**
+     * A timeline without minor ticks stays without them. A causal map offers the usual values, should it get an axis.
+     */
+    public function test_no_minor_ticks_stay_none(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        foreach (['schedule' => '', 'causal' => '1'] as $which => $expected) {
+            $data = \qtype_timeline_test_helper::question_data($which);
+            $data->options->minortickinterval = null;
+            $this->assertSame(['minortickinterval' => $expected], $this->shown_values($data, 'minortickinterval'), $which);
+        }
+    }
+
+    /**
+     * Builds the editing form and returns the values of an element, or of the elements of a group.
+     *
+     * @param \stdClass $data Question data.
+     * @param string $element Name of the element.
+     * @return string[] Values by full name.
+     */
+    private function shown_values(\stdClass $data, string $element): array {
+        $item = $this->element($data, $element);
+        $values = [];
+        foreach ($item instanceof \HTML_QuickForm_group ? $item->getElements() : [$item] as $part) {
+            $value = $part->getValue();
+            $values[$part->getName()] = (string)(is_array($value) ? reset($value) : $value);
+        }
+        return $values;
+    }
+
+    /**
      * Builds the editing form and returns the HTML of one of its elements.
      *
      * @param \stdClass $data Question data.
@@ -155,6 +231,20 @@ final class edit_form_test extends \advanced_testcase {
      * @return string
      */
     private function element_html(\stdClass $data, string $element): string {
+        $item = $this->element($data, $element);
+        // The list is the first element of a group.
+        return ($item instanceof \HTML_QuickForm_group ? $item->getElements()[0] : $item)->toHtml();
+    }
+
+    /**
+     * Builds the editing form and returns one of its elements.
+     *
+     * @param \stdClass $data Question data.
+     * @param string $element Name of the element.
+     * @return \HTML_QuickForm_element
+     */
+    private function element(\stdClass $data, string $element): \HTML_QuickForm_element {
+        $data = clone $data;
         $category = $this->getDataGenerator()->get_plugin_generator('core_question')->create_question_category();
         $context = \context::instance_by_id($category->contextid);
         unset($data->id);
@@ -164,9 +254,8 @@ final class edit_form_test extends \advanced_testcase {
         $contexts = new \core_question\local\bank\question_edit_contexts($context);
         $form = \question_bank::get_qtype('timeline')->create_editing_form('question.php', $data, $category, $contexts, true);
         $property = new \ReflectionProperty(\moodleform::class, '_form');
-        $item = $property->getValue($form)->getElement($element);
-        // The list is the first element of a group.
-        return ($item instanceof \HTML_QuickForm_group ? $item->getElements()[0] : $item)->toHtml();
+        $form->set_data($data);
+        return $property->getValue($form)->getElement($element);
     }
 
     /**

@@ -218,7 +218,7 @@ final class form_records {
                 'torow' => $to,
                 'relationshiptype' => in_array($label, $labels, true) ? $label : null,
                 'weight' => $weight ?? 1,
-                'feedback' => \core_text::substr(trim(clean_param((string)($data->edgefeedback[$row] ?? ''), PARAM_TEXT)), 0, 1000)
+                'feedback' => \core_text::substr(trim(plain_text::clean((string)($data->edgefeedback[$row] ?? ''))), 0, 1000)
                     ?: null,
             ];
         }

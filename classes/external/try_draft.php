@@ -27,6 +27,7 @@ use qtype_timeline\grading\card_result;
 use qtype_timeline\grading\edge_result;
 use qtype_timeline\local\card;
 use qtype_timeline\local\draft;
+use qtype_timeline\local\plain_text;
 use qtype_timeline\local\review_data;
 
 /**
@@ -88,7 +89,7 @@ class try_draft extends external_api {
         $question = $draft->question($context);
         $answer = $question->parse_response(['answer' => $params['response']]);
         $grade = $question->grade_response_object($answer);
-        $format = fn(string $text): string => format_string($text, true, ['context' => $context, 'escape' => false]);
+        $format = fn(string $text): string => plain_text::format($text, ['context' => $context]);
         $review = review_data::build(
             $question,
             $answer,
@@ -163,7 +164,7 @@ class try_draft extends external_api {
             'penaltytext' => new external_value(PARAM_TEXT, 'Deduction for distractors, empty for none'),
             'cards' => new external_multiple_structure(new external_single_structure([
                 'number' => new external_value(PARAM_INT, 'Card number on the form'),
-                'title' => new external_value(PARAM_TEXT, 'Title'),
+                'title' => new external_value(PARAM_RAW, 'Title, plain text'),
                 'status' => new external_value(PARAM_ALPHA, 'Status code'),
                 'statustext' => new external_value(PARAM_TEXT, 'Status'),
                 'badgeclass' => new external_value(PARAM_NOTAGS, 'Badge class'),
@@ -171,14 +172,14 @@ class try_draft extends external_api {
                 'deltatext' => new external_value(PARAM_TEXT, 'How far the card is off, empty when on target'),
             ])),
             'edges' => new external_multiple_structure(new external_single_structure([
-                'text' => new external_value(PARAM_TEXT, 'Arrow'),
+                'text' => new external_value(PARAM_RAW, 'Arrow, plain text'),
                 'status' => new external_value(PARAM_ALPHA, 'Status code'),
                 'statustext' => new external_value(PARAM_TEXT, 'Status'),
                 'badgeclass' => new external_value(PARAM_NOTAGS, 'Badge class'),
                 'scoretext' => new external_value(PARAM_TEXT, 'Credit for the arrow'),
             ])),
             'missed' => new external_multiple_structure(new external_single_structure([
-                'text' => new external_value(PARAM_TEXT, 'Expected arrow that was not drawn'),
+                'text' => new external_value(PARAM_RAW, 'Expected arrow that was not drawn, plain text'),
             ])),
             'review' => new external_value(PARAM_RAW, 'Review overlay data for the canvas as JSON'),
         ]);

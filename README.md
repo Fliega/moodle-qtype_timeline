@@ -8,7 +8,7 @@ effects.
 ![Moodle 4.5 to 5.3](https://img.shields.io/badge/Moodle-4.5%20to%205.3-f98012)
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-[Features](#features) · [Compatibility](#compatibility) · [Installation](#installation) · [Grading](docs/grading.md) ·
+[Features](#features) · [Compatibility](#compatibility) · [Quality](#quality) · [Installation](#installation) · [Grading](docs/grading.md) ·
 [Authoring](docs/authoring.md) · [Changelog](CHANGELOG.md) · [Support](SUPPORT.md)
 
 ![Review of a hybrid question with placed cards, tolerances and correct, unexpected and missing arrows](docs/screenshots/review.png)
@@ -81,8 +81,24 @@ Moodle page and loads no external scripts or services.
 | Moodle | 4.5 LTS to 5.3 LTS |
 | PHP | 8.1 or later, as required by the Moodle release |
 | Databases | PostgreSQL and MariaDB (tested) |
-| Release | 2.0.1 (stable) |
+| Release | 2.0.2 (stable) |
 | Dependencies | None |
+
+## Quality
+
+| What | How much, version 2.0.2 |
+| --- | --- |
+| Unit tests | 194 tests with 1,891 checks, on Moodle 4.5 (PostgreSQL) and 5.3 (PostgreSQL, MariaDB) |
+| Browser tests | 16 scenarios with 283 steps in Chrome on Moodle 5.3, among them keyboard, touch and an accessibility check |
+| Trial with realistic data | 300 students, 12 questions of all modes, two quizzes with about 300 attempts each: marks, reports, regrading, backup and two restores, copy, course reset and deletion of personal data. 26,000 answers of four question types regraded together, only marks of damaged answers changed |
+| Update | Update from 2.0.1 with 298 attempts per quiz: marks and texts compared before and after, only damaged answers changed; 50,000 damaged answers repaired in 48 seconds |
+| Outages | Slow, hanging and refusing server and an ended session while the editing form is open: no request sent twice, nothing typed is lost |
+| Security | Pages, reports and web services called as teacher, tutor of one group, teacher without a group, student and visitor; broken, invented and very large answers sent to the site |
+
+Not tested: Safari, screen readers in this version, Moodle on Windows servers, and more than 300 students at the same
+moment. The figures do not replace a trial on your own site. The [test
+plan](https://github.com/Fliega/moodle-qtype_timeline/blob/main/docs/TEST_PLAN.md) describes all cases, the test data
+and the measured times.
 
 ## Installation
 

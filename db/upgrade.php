@@ -74,5 +74,23 @@ function xmldb_qtype_timeline_upgrade($oldversion) {
         $dbman->change_field_notnull($table, $field);
         upgrade_plugin_savepoint(true, 2026122400, 'qtype', 'timeline');
     }
+    if ($oldversion < 2026122601) {
+        // Answers of "Try again" with "Clear incorrect responses" were saved with escaped quotation marks.
+        $answers = $DB->get_recordset_sql(
+            "SELECT d.id, d.value
+               FROM {question} q
+               JOIN {question_attempts} qa ON qa.questionid = q.id
+               JOIN {question_attempt_steps} s ON s.questionattemptid = qa.id
+               JOIN {question_attempt_step_data} d ON d.attemptstepid = s.id AND d.name = :name
+              WHERE q.qtype = :qtype AND " . $DB->sql_like('d.value', ':value'),
+            ['name' => 'answer', 'qtype' => 'timeline', 'value' => $DB->sql_like_escape('{&quot;') . '%']
+        );
+        foreach ($answers as $answer) {
+            $value = htmlspecialchars_decode($answer->value, ENT_QUOTES | ENT_HTML401);
+            $DB->set_field('question_attempt_step_data', 'value', $value, ['id' => $answer->id]);
+        }
+        $answers->close();
+        upgrade_plugin_savepoint(true, 2026122601, 'qtype', 'timeline');
+    }
     return true;
 }

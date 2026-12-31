@@ -101,10 +101,10 @@ types.
 <br>
 
 <p align="center">
-<a href="https://github.com/Fliega/moodle-qtype_timeline/releases"><img src="docs/images/strip-release.svg" width="160" alt="Release 2.0.2, stable"></a>
-<a href="https://github.com/Fliega/moodle-qtype_timeline/releases"><img src="docs/images/strip-moodle.svg" width="160" alt="Moodle 4.5 to 5.3"></a>
-<a href="https://github.com/Fliega/moodle-qtype_timeline/actions/workflows/ci.yml"><img src="docs/images/strip-tests.svg" width="160" alt="Seven test setups, run for each change: see the latest result"></a>
-<a href="LICENSE"><img src="docs/images/strip-licence.svg" width="160" alt="GPL v3 or later"></a>
+<a href="https://github.com/Fliega/moodle-qtype_timeline/releases"><img src="docs/images/strip-release.svg" width="136" alt="Release 2.0.2, stable"></a>
+<a href="https://github.com/Fliega/moodle-qtype_timeline/releases"><img src="docs/images/strip-moodle.svg" width="136" alt="Moodle 4.5 to 5.3"></a>
+<a href="https://github.com/Fliega/moodle-qtype_timeline/actions/workflows/ci.yml"><img src="docs/images/strip-tests.svg" width="136" alt="Seven test setups, run for each change: see the latest result"></a>
+<a href="LICENSE"><img src="docs/images/strip-licence.svg" width="136" alt="GPL v3 or later"></a>
 </p>
 
 <p align="center"><a href="CHANGELOG.md">Changes</a> | <a href="SUPPORT.md">Help</a> | <a href="SECURITY.md">Security</a> | <a href="CONTRIBUTING.md">Contribute</a><br>Made by <a href="http://fliega.com">Fliega</a>, without warranty</p>

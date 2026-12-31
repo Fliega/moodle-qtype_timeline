@@ -1,4 +1,4 @@
-# Listing for the Moodle plugins directory
+# Listing for the Moodle Marketplace
 
 ## Name
 
@@ -6,61 +6,57 @@ Timeline: chronology and cause-effect question type
 
 ## Short summary
 
-Timeline question type for Moodle quizzes (4.5 to 5.3): students drag events onto a scaled axis, sort them into lanes and draw arrows from causes to effects. Marked automatically, with partial credit for near misses.
+A Moodle quiz question about when things happened and what caused them. Students place events on a time axis and draw arrows between them. Marked automatically, and a near miss still earns part of the marks. For Moodle 4.5 to 5.3.
 
 ## Description
 
-Most history students can put four events in order. Fewer can say that the first two are a year apart and the last two half a century. An ordering question does not show the difference, and it cannot ask which event led to which.
+Ask a class to put four events of an outbreak in order: first case, market closure, peak, start of vaccination. Many will get it right, and you still do not know whether they think the market closed after ten days or after two weeks, or whether they believe the closure caused the peak.
 
-Here the distance counts. An answer that is two years off can still earn part of the marks, and one that is fifty years off earns none. You set the limits.
+Timeline is a question type for exactly that. Students drag the events onto an axis with real distances and connect them with arrows. Moodle marks the answer.
 
-### Tasks you can build
+**An example, with marks**
 
-- One axis, for the dates of a revolution, geological periods, pH values or the timetable of a conference day
-- Several lanes side by side, for example politics, science and culture, where the lane counts too
-- A causal chain without an axis, for metabolic pathways or the search for a fault
-- An axis with arrows, for the course of an outbreak or a chain of liability
+Say the market closed on day 10, and a student puts it on day 14. You allowed two days either way and let the marks run out over the next four. The student gets half the marks for that card. The first case and the peak are in the right place and get full marks. Vaccination was forgotten and gets none.
 
-The axis can show dates, exact times, numbers or simple steps. A card can stand for a moment or for a period with a start and an end. Cards may contain images, audio and formulas, and you can mix in distractors that belong nowhere.
+The arrows are marked separately. You expected three, the student drew two, and one is right. That gives 40% for the arrows. Drawing arrows everywhere does not pay, because wrong ones lower the result. How much cards and arrows count is up to you.
 
-### How marking works
+Afterwards the student sees the axis again, with the right places, the distance in days and the missing arrows. The same is there as text. When it is shown depends on the review options of your quiz.
 
-Marking is automatic. Each card has a tolerance: inside it, the student gets full credit. Outside, the credit falls evenly until it reaches zero at a margin you choose. On top of that, you can
+**Other subjects**
 
-- give some credit for the right order when the position is wrong
-- reduce the credit for a card in the wrong lane
-- deduct marks for each distractor that was placed
-- accept an arrow with a wrong label, or an indirect link, for part of the marks
+A geology question needs millions of years, a chemistry question needs pH values, a nursing question needs the hours of a shift. The axis takes dates, times, numbers or plain steps, and an event may have a start and an end. Lanes put politics, science and culture side by side. For a metabolic pathway or a fault in a network, leave out the axis and use only cards and arrows.
 
-Expected arrows that are missing and arrows that should not be there both lower the arrow score. Stricter methods are available too: all or nothing for each card, order only, or an exact match of the arrows.
+If you would rather keep it strict, mark each card all or nothing, or count only the order.
 
-The review shows the answer on the axis, together with a text version that says how far a card was off. What students see depends on the review options of the quiz. In the quiz statistics, each card and each expected arrow has its own analysis, which shows whether a class tends to place an event too early or too late.
+**How long does it take to write one?**
 
-### Preparing a question
+That depends on your material. If the events are in a spreadsheet, paste the rows. Then drag each card to its place and pull the handles until the tolerance is right. You can answer the question on the same form before saving and see the marks. If you find a mistake after the test, correct the question and regrade; answers stay with their cards.
 
-1. In a question bank, add a question of the type Timeline and choose the mode.
-2. Enter the start and end of the axis.
-3. Add cards by hand, paste them from a spreadsheet or upload a CSV file. Samples for history, project plans, pathways and incident logs are included.
-4. Drag the cards to their right places and set the tolerance.
-5. Try the question as a student on the same form. You see the score of each card before you save.
+**Keyboard, screen reader, phone**
 
-### Access without a mouse
+Everything can be done with the keyboard, and changes are announced to screen readers. On a phone the axis runs from top to bottom, and tapping replaces dragging.
 
-Every step works with the keyboard, and changes are announced to screen readers. On narrow screens the axis stands upright, and a card is placed by tapping it and then the position. Students can undo and redo.
+**What it cannot do**
 
-### For administrators
+It does not work in the Moodle app, and it needs JavaScript. Dates follow the Gregorian calendar and ignore time zones. There are no logarithmic axes. In a chain without an axis only the arrows are marked, not where the cards lie. Once students have answered, changing the mode of a question rules out a regrade.
 
-Install the plugin under Site administration > Plugins > Install plugins. Under Plugins > Question types > Timeline you can set default credits, the maximum number of cards (40) and lanes (8), and lists of arrow labels for your subjects. No other plugin is required, and nothing is loaded from other sites.
+**For the person who installs it**
 
-There are no new capabilities: whoever may write questions can use this type. Student answers belong to the quiz attempt in Moodle and are exported and deleted with it. Beyond that, only the last form settings of each author are stored, as user preferences that the Privacy API can export.
+No other plugin is needed, no outside service is contacted, and there are no new permissions: whoever may write questions can use it. Defaults and limits, such as 40 cards for each question, are under Site administration > Plugins > Question types > Timeline.
 
-### Known limits
+**Personal data**
 
-- The Moodle app cannot show this question type yet.
-- Answering needs JavaScript.
-- Dates follow the Gregorian calendar, and times ignore time zones.
-- In a causal chain without an axis, the arrows are marked but the position of the cards is not.
-- After a change of mode, earlier attempts cannot be regraded.
+Answers are part of the quiz attempt and are exported and deleted with it. The plugin itself only remembers the last form settings of each author, and the Privacy API exports them.
+
+## Pictures
+
+The first picture is the header drawing of the README as a still PNG. The others are screenshots of a running Moodle, in this order:
+
+1. Timeline. When did it happen? And what led to what? A marked answer about an outbreak: two cards in place, one four days late, one not placed, one arrow right and one not expected.
+2. A quiz question with a timeline from 1950 to 2000 and three tracks. The learner drags events such as the moon landing to their year.
+3. The answer after submitting: events within the tolerance are green, a late one gets partial credit, and missing arrows between cause and effect are named.
+4. The editor with a cause and effect diagram about blood sugar: cards, arrows, and whether they activate or inhibit.
+5. The editor of a timeline: the teacher drags each event to its year and sets with green handles how exact an answer has to be.
 
 ## Tags
 

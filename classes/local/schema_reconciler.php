@@ -29,7 +29,7 @@ namespace qtype_timeline\local;
  * show a notice instead of failing (see qtype_timeline::get_question_options()).
  *
  * @package    qtype_timeline
- * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @copyright  2026 Fliega {@link http://fliega.com}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

@@ -18,7 +18,7 @@
  * Timeline question definition: runtime state, response handling and grading dispatch.
  *
  * @package    qtype_timeline
- * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @copyright  2026 Fliega {@link http://fliega.com}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -48,7 +48,7 @@ require_once($CFG->dirroot . '/question/type/questionbase.php');
  * Represents a timeline question.
  *
  * @package    qtype_timeline
- * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @copyright  2026 Fliega {@link http://fliega.com}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

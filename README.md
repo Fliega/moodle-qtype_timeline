@@ -1,191 +1,103 @@
-# Timeline question type for Moodle
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.svg"><img src="docs/images/hero-light.svg" width="100%" alt="Timeline. When did it happen? And what led to what? A marked answer about an outbreak: two cards in place, one four days late, one not placed, one arrow right and one not expected."></picture>
 
-A question type in which students place events on a scaled timeline, sort them into lanes and connect causes with
-effects.
+<p align="center">
+<a href="https://github.com/Fliega/moodle-qtype_timeline/releases"><img src="docs/images/button-download.svg" width="124" alt="Download"></a>
+<a href="docs/grading.md"><img src="docs/images/button-marking.svg" width="184" alt="How marking works"></a>
+<a href="docs/authoring.md"><img src="docs/images/button-authoring.svg" width="166" alt="Write a question"></a>
+</p>
 
-[![CI](https://github.com/Fliega/moodle-qtype_timeline/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Fliega/moodle-qtype_timeline/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Fliega/moodle-qtype_timeline?include_prereleases&label=release)](https://github.com/Fliega/moodle-qtype_timeline/releases)
-![Moodle 4.5 to 5.3](https://img.shields.io/badge/Moodle-4.5%20to%205.3-f98012)
-[![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+Timeline is a question type for Moodle 4.5 to 5.3. Students place events on a scale and draw arrows from cause to effect.
+An ordering question would only have checked the sequence of the answer above. Timeline marks how close it was:
 
-[Features](#features) · [Compatibility](#compatibility) · [Quality](#quality) · [Installation](#installation) · [Grading](docs/grading.md) ·
-[Authoring](docs/authoring.md) · [Changelog](CHANGELOG.md) · [Support](SUPPORT.md)
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/marks-dark.svg"><img src="docs/images/marks-light.svg" width="100%" alt="100% for two cards in the right place, 50% for one card four days late, 0% for one card never placed, 40% for the arrows"></picture>
 
-![Review of a hybrid question with placed cards, tolerances and correct, unexpected and missing arrows](docs/screenshots/review.png)
+<details>
+<summary><b>Where the 50% and the 40% come from</b></summary>
 
-## Overview
+<br>
 
-An ordering question assesses only the sequence of events. Timeline also assesses how far apart events are, to which
-track they belong and which event led to which. Students work on one canvas, and answers close to the target earn
-partial credit.
+**50%:** in this example the teacher allows 2 days, and lets the credit fall to zero over the next 4. Four days late is half way.
 
-The question type works with the question bank, quiz statistics, hints and multiple tries of Moodle. It runs within the
-Moodle page and loads no external scripts or services.
+**40%:** three arrows were expected, two were drawn, one is right. Half of what was drawn is correct, and a third of what was
+expected is there. The F1 value of both is 40%, so drawing arrows everywhere does not help.
 
-## Features
+You decide how much each part counts. All or nothing, or order only, are possible too.
 
-| Mode | Task of the student | Examples |
-| --- | --- | --- |
-| Proportional scale | Place cards on an axis of dates, times, numbers or steps | History, geology, pH values, a conference day |
-| Multi-track swimlanes | Choose the position and the lane | Politics, science and culture side by side |
-| Causal chain | Connect cards with arrows on a free canvas | Metabolic pathways, troubleshooting |
-| Hybrid causal timeline | Place cards on the axis and connect them | Outbreaks, chains of liability |
+</details>
 
-### Questions
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/screenshots/author.png" alt="The editor, with targets and tolerances set by dragging">
+<br><b>You write it by dragging.</b> Put each card in its place and pull the handles to set the tolerance, or paste the rows of
+a spreadsheet. Try the question on the same form before you save.
+</td>
+<td width="50%" valign="top">
+<img src="docs/screenshots/review.png" alt="The marked answer as the student sees it">
+<br><b>Students see what went wrong.</b> The right places, the distance and the missing arrows, as a picture and as text.
+</td>
+</tr>
+</table>
 
-- Axes with dates, exact times of day, numbers or steps, horizontal or upright
-- Periods: a card can have a start and an end, each with its own tolerance
-- Distractor cards that should stay in the card bank, with a configurable penalty
-- Images, audio and formulas on cards
+<details>
+<summary><b>Not only for history</b>: geology, pH values, metabolic pathways, a conference day</summary>
 
-### Grading and review
+<br>
 
-- Full credit within the tolerance and decreasing credit outside it, with optional credit for the right order and
-  reduced credit for the wrong lane
-- Arrows graded by precision and recall, with optional credit for a wrong label or an indirect link
-- Alternative scoring methods: all or nothing for each card, order only, or exact match of the arrows
-- Review on the canvas and as text, with the distance of misplaced cards and missing arrows
-- Response analysis for each card and each expected arrow in the quiz statistics
+| Mode | Students | For example |
+|---|---|---|
+| Proportional scale | place cards on an axis of dates, times, numbers or steps | geology, pH values |
+| Swimlanes | choose the position and the lane | politics, science and culture side by side |
+| Causal chain | connect cards with arrows, without an axis | a metabolic pathway, a fault in a network |
+| Hybrid | do both, as in the picture above | an outbreak |
 
-### Authoring
+A card can also have a start and an end, such as a reign or a shift.
 
-- Visual answer key: targets, tolerances and expected arrows are set by dragging, or typed into the form
-- Samples, cards from a spreadsheet table or CSV file, presets for arrow labels, and changes to several cards at once
-- Trial of the question on the form before saving, with the score of each card and advice on problems such as
-  overlapping tolerances
+</details>
 
-## Screenshots
+<details>
+<summary><b>Keyboard, screen reader, phone</b></summary>
 
-**Swimlanes**
+<br>
 
-![Answering a question with cards in several lanes](docs/screenshots/swimlanes.png)
+Every action works with the keyboard, and changes are announced to screen readers. On a phone the axis stands upright: tap a
+card, then its place. The marked answer is also there as text. Answering needs JavaScript.
 
-**Visual editor**
+</details>
 
-![Visual editor with targets and tolerances of the cards](docs/screenshots/author.png)
+<details>
+<summary><b>Limits</b>: Gregorian dates, no time zones, no broken or logarithmic axes</summary>
 
-**Causal chain**
+<br>
 
-![Causal chain with cards connected by labelled arrows](docs/screenshots/causal.png)
+Positions on the free canvas of a causal chain are not marked, only arrows and decoy cards. Attempts cannot be regraded after
+the mode of a question was changed.
 
-**Dark mode**
-
-![Review of a hybrid question in dark mode](docs/screenshots/review-dark.png)
-
-## Compatibility
-
-| | |
-| --- | --- |
-| Component | `qtype_timeline` |
-| Install path | `question/type/timeline` |
-| Moodle | 4.5 LTS to 5.3 LTS |
-| PHP | 8.1 or later, as required by the Moodle release |
-| Databases | PostgreSQL and MariaDB (tested) |
-| Release | 2.0.2 (stable) |
-| Dependencies | None |
+</details>
 
 ## Quality
 
-| What | How much, version 2.0.2 |
-| --- | --- |
-| Unit tests | 194 tests with 1,891 checks, on Moodle 4.5 (PostgreSQL) and 5.3 (PostgreSQL, MariaDB) |
-| Browser tests | 16 scenarios with 283 steps in Chrome on Moodle 5.3, among them keyboard, touch and an accessibility check |
-| Trial with realistic data | 300 students, 12 questions of all modes, two quizzes with about 300 attempts each: marks, reports, regrading, backup and two restores, copy, course reset and deletion of personal data. 26,000 answers of four question types regraded together, only marks of damaged answers changed |
-| Update | Update from 2.0.1 with 298 attempts per quiz: marks and texts compared before and after, only damaged answers changed; 50,000 damaged answers repaired in 48 seconds |
-| Outages | Slow, hanging and refusing server and an ended session while the editing form is open: no request sent twice, nothing typed is lost |
-| Security | Pages, reports and web services called as teacher, tutor of one group, teacher without a group, student and visitor; broken, invented and very large answers sent to the site |
+<details>
+<summary>194 unit tests, and a trial with 300 students and about 600 attempts. Not tried on Safari.</summary>
 
-Not tested: Safari, screen readers in this version, Moodle on Windows servers, and more than 300 students at the same
-moment. The figures do not replace a trial on your own site. The [test
-plan](https://github.com/Fliega/moodle-qtype_timeline/blob/main/docs/TEST_PLAN.md) describes all cases, the test data
-and the measured times.
+<br>
 
-## Installation
+| What | How much (version 2.0.2) |
+|---|---|
+| Unit tests | 194 tests with 1,891 checks, Moodle 4.5 (PostgreSQL) and 5.3 (PostgreSQL, MariaDB) |
+| Browser tests | 16 scenarios with 283 steps in Chrome, among them keyboard, touch and accessibility |
+| Realistic trial | 300 students, 12 questions, two quizzes with about 300 attempts each, with regrading, backup and restore |
+| Outages | slow, hanging and refusing server, and a login that ended while a question was being edited |
+| Security | called as teacher, tutor of one group, student and visitor; broken, invented and very large answers |
 
-1. Download the ZIP file from the [releases page](https://github.com/Fliega/moodle-qtype_timeline/releases) and upload
-   it under *Site administration > Plugins > Install plugins*. Alternatively, copy the plugin to
-   `question/type/timeline` (`public/question/type/timeline` in Moodle 5.1 and later).
-2. Open *Site administration > Notifications* and complete the installation.
+Not tested: Safari, screen readers in this version, and more than 300 students at the same moment. The
+[test plan](https://github.com/Fliega/moodle-qtype_timeline/blob/main/docs/TEST_PLAN.md) lets you check it on your own site.
 
-## Configuration
+</details>
 
-*Site administration > Plugins > Question types > Timeline*
+**Install:** upload the ZIP under *Site administration > Plugins > Install plugins*. *Timeline* is then in the list of question
+types.
 
-| Setting | Default | Purpose |
-| --- | --- | --- |
-| Default mode | Proportional scale | Mode of new questions |
-| Credit in the wrong lane | 50% | Default for new questions |
-| Credit for correct order | 40% | Default minimum credit if the order rule is on |
-| Credit for a wrong label | 50% | Default for new questions |
-| Credit for an indirect link | 50% | Default if the indirect link rule is on |
-| Penalty per placed distractor | 25% | Default for new questions |
-| Maximum cards per question | 40 | Between 2 and 100 |
-| Maximum lanes per question | 8 | Between 2 and 12 |
-| Arrow label presets | Biology, law, root cause, project dependencies | One preset on each line, as `Name: label \| label` |
+---
 
-## Quick start
-
-1. Add a question of type *Timeline* in a question bank.
-2. Choose the mode and the start and end of the axis.
-3. Give the cards titles, and drag them to their targets in the visual editor.
-4. Set the tolerance and the falloff margin under *Grading*, and preview the question.
-
-[Authoring](docs/authoring.md) describes cards from tables, trying a question and regrading after changes.
-
-## Grading
-
-A card earns full credit within its tolerance. Outside it, the credit falls in a straight line to 0% at the falloff
-margin. The position score is the weighted mean of all cards. The arrow score is the F1 value of the drawn arrows
-against the expected ones. Hybrid questions combine both with a weight, and each placed distractor is deducted at the
-end.
-
-[Grading](docs/grading.md) contains the formulas, the rules for periods and the alternative scoring methods.
-
-## Web services
-
-| Function | Access | Purpose |
-| --- | --- | --- |
-| `qtype_timeline_check_draft` | Permission to add or edit questions in the context | Check the question on the editing form. Stores nothing. |
-| `qtype_timeline_try_draft` | Permission to add or edit questions in the context | Grade a trial answer on the editing form. Stores nothing. |
-
-## Security and privacy
-
-The plugin defines no capabilities of its own; the question bank permissions of Moodle apply. Answers are stored by the
-question engine. The last used form defaults of an author are stored as user preferences, which the Privacy API exports.
-
-## Backup and restore
-
-Backup, restore and Moodle XML are supported. Every card keeps a key across question versions, backups and Moodle XML,
-so that answers can be assigned to their cards when attempts are regraded.
-
-## Accessibility
-
-Every action can be carried out with the keyboard, and changes are announced to screen readers. The review is also
-available as text. On narrow screens the axis is upright, and cards are placed by tapping a card and then its position.
-Undo and redo are available for students and authors.
-
-## Known limitations
-
-- Dates use the Gregorian calendar. Date axes are measured in years; date and time axes in minutes, without time zones
-  or daylight saving time.
-- Positions on the free canvas of a causal chain are not graded, only the arrows and distractors.
-- Attempts cannot be regraded with a version that has another mode.
-- Answering needs JavaScript. Without it, students see their saved answer as text but cannot change it.
-
-## Roadmap
-
-- Moodle App support
-- Broken and logarithmic axes
-- Free grouping of cards on the canvas
-
-## Support and contributing
-
-- Questions, bug reports and feature requests: [SUPPORT.md](SUPPORT.md)
-- Security problems: [SECURITY.md](SECURITY.md)
-- Development and pull requests: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Version history: [CHANGELOG.md](CHANGELOG.md)
-
-## License
-
-Copyright 2026 [Fliega](https://github.com/Fliega). Licensed under the [GNU General Public License v3 or
-later](LICENSE). Provided without warranty; use at your own risk.
+<p align="center"><a href="CHANGELOG.md">Changes</a> | <a href="SUPPORT.md">Help</a> | <a href="SECURITY.md">Security</a> | <a href="CONTRIBUTING.md">Contribute</a> | <a href="LICENSE">GPL v3 or later</a>, by <a href="http://fliega.com">Fliega</a>, no warranty</p>

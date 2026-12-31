@@ -17,7 +17,7 @@
  * Geometry of the canvas: one class for each direction of the axis and one for the free canvas.
  *
  * @module     qtype_timeline/layout
- * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @copyright  2026 Fliega {@link http://fliega.com}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

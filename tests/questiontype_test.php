@@ -34,7 +34,7 @@ require_once($CFG->dirroot . '/question/type/timeline/tests/helper.php');
  * Tests for saving, loading and deleting timeline questions and for the schema.
  *
  * @package    qtype_timeline
- * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @copyright  2026 Fliega {@link http://fliega.com}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  *

@@ -17,7 +17,7 @@
  * Axis arithmetic: parsing, snapping, ticks and formatting. Mirrors classes/local/axis.php.
  *
  * @module     qtype_timeline/axis
- * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @copyright  2026 Fliega {@link http://fliega.com}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

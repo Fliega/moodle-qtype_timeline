@@ -17,7 +17,7 @@
  * Small helpers for drawing: SVG elements, stacking of cards and arrow curves.
  *
  * @module     qtype_timeline/drawing
- * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @copyright  2026 Fliega {@link http://fliega.com}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

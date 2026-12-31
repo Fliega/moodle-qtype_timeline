@@ -26,7 +26,7 @@ use qtype_timeline\grading\card_result;
  * Used by the renderer on the review page and by the "try it" view of the editing form.
  *
  * @package    qtype_timeline
- * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @copyright  2026 Fliega {@link http://fliega.com}
  * @author     Fliega
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

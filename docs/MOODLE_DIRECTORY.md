@@ -10,7 +10,7 @@ A Moodle quiz question about when things happened and what caused them. Students
 
 ## Description
 
-`Question type` `question/type/timeline`
+`Question type [question/type/timeline]`
 
 When did it happen, and what led to what? Students place events on a time axis and connect them with arrows. Timeline is a Moodle question type that marks both. It needs no other plugin.
 

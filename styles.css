@@ -1,3 +1,9 @@
+/**
+ * @package    qtype_timeline
+ * @copyright  2026 Fliega {@link http://fliega.com}
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
 /* Colours come from the theme so the canvas follows light and dark mode. System colours cover themes without them. */
 .qtype_timeline {
     --qtype_timeline-surface: var(--bs-body-bg, canvas);

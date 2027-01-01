@@ -43,6 +43,9 @@ final class label_presets_test extends \advanced_testcase {
         set_config('labelpresets', "Logic : Implies | Contradicts | Implies\nbroken line\nEmpty:\nLogic: Other", 'qtype_timeline');
         $this->assertSame(['Logic' => ['Implies', 'Contradicts']], label_presets::all());
 
+        set_config('labelpresets', 'If p<0.05: <i>n</i><30 | x<y', 'qtype_timeline');
+        $this->assertSame(['If p<0.05' => ['n<30', 'x<y']], label_presets::all());
+
         set_config('labelpresets', '', 'qtype_timeline');
         $this->assertSame([], label_presets::all());
     }

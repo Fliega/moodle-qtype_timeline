@@ -295,8 +295,27 @@ final class edit_form_test extends \advanced_testcase {
         $html = $this->element_html(\qtype_timeline_test_helper::question_data('causal'), 'presetgroup');
         $this->assertStringContainsString('>Food &amp; drink</option>', $html);
 
-        $errors = $this->validate('swimlane', ['lanelabel.0' => '<img src=x>', 'lanelabel.2' => '<img src=x>']);
-        $this->assertStringContainsString('&lt;img src=x&gt;', $errors['lanegroup[2]']);
+        $errors = $this->validate('swimlane', ['lanelabel.0' => '<img src=x', 'lanelabel.2' => '<img src=x']);
+        $this->assertStringContainsString('&lt;img src=x', $errors['lanegroup[2]']);
         $this->assertStringNotContainsString('<img', $errors['lanegroup[2]']);
+    }
+
+    /**
+     * Titles and labels with a "<" pass the form as they were typed, and an arrow still finds its label.
+     */
+    public function test_signs_in_titles_and_labels(): void {
+        $changes = ['nodetitle.0' => 'Low if p<0.05 & n<30', 'relationtypes' => "p<0.05\nInhibits", 'edgelabel.0' => 'p<0.05',
+            'edgelabel.1' => 'Inhibits', 'edgelabel.2' => 'Inhibits'];
+        $this->assertSame([], $this->validate('causal', $changes));
+        $form = \qtype_timeline_test_helper::get_question_editing_form(
+            $this->getDataGenerator()->get_plugin_generator('core_question')->create_question_category(),
+            \qtype_timeline_test_helper::question_data('causal')
+        );
+        $types = (new \ReflectionProperty(\moodleform::class, '_form'))->getValue($form)->_types;
+        foreach (['nodetitle[0]', 'relationtypes', 'edgelabel[0]'] as $field) {
+            $this->assertSame('p<0.05', clean_param('p<0.05', $types[$field]), $field);
+        }
+        // Nothing is left of a title that is only markup.
+        $this->assertArrayHasKey('nodetitle[0]', $this->validate('scale', ['nodetitle.0' => '<b></b>']));
     }
 }

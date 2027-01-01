@@ -210,7 +210,7 @@ final class card_table {
         foreach (array_keys(self::ALIASES) as $column) {
             $row[$column] = $cells[$column] ?? '';
         }
-        $row['title'] = clean_param($row['title'], PARAM_TEXT);
+        $row['title'] = trim(plain_text::clean($row['title']));
         $row['feedback'] = plain_text::clean($row['feedback']);
         if ($row['title'] === '') {
             $row['errors'][] = get_string('importnotitle', 'qtype_timeline');
@@ -315,7 +315,7 @@ final class card_table {
         while (trim((string)($this->lanes[$number] ?? '')) !== '' || isset($this->newlanes[$number])) {
             $number++;
         }
-        $this->newlanes[$number] = clean_param($cell, PARAM_TEXT);
+        $this->newlanes[$number] = trim(plain_text::clean($cell));
         return [$number, null];
     }
 }

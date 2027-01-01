@@ -394,4 +394,50 @@ final class questiontype_test extends \advanced_testcase {
         [$fraction] = $question->grade_response($question->get_correct_response());
         $this->assertEqualsWithDelta(1.0, $fraction, 1e-7);
     }
+
+    /**
+     * Titles, lanes and labels keep a "<" from the form to the page of the student, and lose their tags.
+     */
+    public function test_signs_in_titles(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $category = $this->getDataGenerator()->get_plugin_generator('core_question')->create_question_category();
+        $form = \qtype_timeline_test_helper::form_data('hybrid');
+        $form->nodetitle[0] = '<b>Low</b> if p<0.05 & n<30';
+        $form->lanelabel = ['Na<135', 'Na<145'];
+        $form->nodelane = [2, 1, 1, 1];
+        $form->relationtypes = "p<0.05\nx<y";
+        $form->edgelabel = ['x<y', 'p<0.05', 'x<y'];
+        $form->category = $category->id . ',' . $category->contextid;
+        $saved = \question_bank::get_qtype('timeline')->save_question((object)['category' => $category->id, 'qtype' => 'timeline',
+            'createdby' => 2, 'modifiedby' => 2], $form);
+        $titles = $DB->get_fieldset_select('qtype_timeline_nodes', 'title', 'questionid = ? AND sortorder = 1', [$saved->id]);
+        $this->assertSame(['Low if p<0.05 & n<30'], $titles);
+
+        $question = \question_bank::load_question($saved->id);
+        $this->assertSame(['x<y', 'p<0.05', 'x<y'], array_column($question->links, 'label'));
+        $data = \question_bank::load_question_data($saved->id);
+        $parts = (new \qtype_timeline())->get_possible_responses($data);
+        $this->assertStringStartsWith('Low if p<0.05 & n<30: ', reset($parts[1])->responseclass);
+
+        $quba = \question_engine::make_questions_usage_by_activity('qtype_timeline', \context_system::instance());
+        $quba->set_preferred_behaviour('deferredfeedback');
+        $slot = $quba->add_question($question, 1);
+        $quba->start_all_questions();
+        $quba->process_action($slot, ['answer' => '{"p":{"1":{"x":9}}}']);
+        $quba->finish_all_questions();
+        $options = new \question_display_options();
+        $options->context = \context_system::instance();
+        $html = $quba->render_question($slot, $options);
+        $this->assertSame(1, preg_match('/data-config="([^"]*)"/', $html, $matches));
+        $config = json_decode(html_entity_decode($matches[1], ENT_QUOTES), true);
+        $this->assertContains('Low if p<0.05 & n<30', array_column($config['cards'], 'title'));
+        $this->assertSame(['Na<135', 'Na<145'], array_column($config['lanes'], 'label'));
+        $this->assertSame(['p<0.05', 'x<y'], $config['labels']);
+        // In the list of the results and in the right answer.
+        $text = html_to_text($html, 0, false);
+        $this->assertGreaterThanOrEqual(2, substr_count($text, 'Low if p<0.05 & n<30'));
+        $this->assertStringContainsString('(Na<145)', $text);
+    }
 }

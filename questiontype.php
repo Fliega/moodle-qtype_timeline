@@ -35,6 +35,7 @@ use qtype_timeline\local\link;
 use qtype_timeline\local\mode;
 use qtype_timeline\local\numbering;
 use qtype_timeline\local\orientation;
+use qtype_timeline\local\plain_text;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -131,7 +132,7 @@ class qtype_timeline extends question_type {
         $lines = is_array($raw) ? $raw : preg_split('/\R/', (string)$raw);
         $labels = [];
         foreach ($lines as $line) {
-            $line = core_text::substr(trim(clean_param((string)$line, PARAM_TEXT)), 0, 255);
+            $line = core_text::substr(trim(plain_text::clean((string)$line)), 0, 255);
             if ($line !== '' && !in_array($line, $labels, true)) {
                 $labels[] = $line;
             }
@@ -444,7 +445,7 @@ class qtype_timeline extends question_type {
             $parts[$number] = [];
             foreach (response_classes::card_classes($card, $hasaxis) as $class => $fraction) {
                 $parts[$number][$class] = new question_possible_response(
-                    format_string($card->title, true, ['escape' => false]) . ': ' . get_string('class' . $class, 'qtype_timeline'),
+                    plain_text::format($card->title) . ': ' . get_string('class' . $class, 'qtype_timeline'),
                     $fraction
                 );
             }

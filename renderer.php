@@ -175,7 +175,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             );
             $cards[] = [
                 'number' => $shownnumbers[$number],
-                'title' => format_string($card->title, true, ['context' => $context, 'escape' => false]),
+                'title' => plain_text::format($card->title, ['context' => $context]),
                 'html' => $html,
                 'duration' => $question->axis->has_axis() && $card->is_duration(),
             ];
@@ -185,13 +185,13 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             foreach ($question->lanes as $number => $lane) {
                 $lanes[] = [
                     'number' => $number,
-                    'label' => format_string($lane->label, true, ['context' => $context, 'escape' => false]),
+                    'label' => plain_text::format($lane->label, ['context' => $context]),
                     'color' => $lane->colorhex,
                 ];
             }
         }
         $labels = array_map(
-            fn($label) => format_string($label, true, ['context' => $context, 'escape' => false]),
+            fn($label) => plain_text::format($label, ['context' => $context]),
             $question->relationtypes
         );
         $data = json_decode($response->renumbered($shownnumbers)->to_json() ?: '{"p":{},"e":[]}', true);
@@ -329,7 +329,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             }
             $state = $status === 'placed' ? 'correct' : $this->state_for_status($status, $cardresult);
             $items[] = [
-                'title' => format_string($card->title, true, ['context' => context::instance_by_id($question->contextid)]),
+                'title' => s(plain_text::format($card->title, ['context' => context::instance_by_id($question->contextid)])),
                 'status' => $showstatus ? $this->status_text($question, $status, $cardresult) : '',
                 'badgeclass' => $this->badge_class($state),
                 'detail' => $detail,
@@ -441,7 +441,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
         $cards = [];
         $distractors = [];
         foreach ($question->cards as $card) {
-            $title = format_string($card->title, true, ['context' => $context]);
+            $title = s(plain_text::format($card->title, ['context' => $context]));
             if ($card->isdistractor) {
                 $distractors[] = ['text' => $title];
                 continue;
@@ -450,7 +450,7 @@ class qtype_timeline_renderer extends qtype_with_combined_feedback_renderer {
             if ($question->axis->has_axis() && $card->target !== null) {
                 $text .= ': ' . $this->right_place($question, $card);
                 if (mode::has_lanes($question->timelinemode) && $card->lane && isset($question->lanes[$card->lane])) {
-                    $text .= ' (' . format_string($question->lanes[$card->lane]->label, true, ['context' => $context]) . ')';
+                    $text .= ' (' . s(plain_text::format($question->lanes[$card->lane]->label, ['context' => $context])) . ')';
                 }
             }
             $cards[] = ['text' => $text];

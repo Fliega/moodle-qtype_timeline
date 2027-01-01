@@ -63,7 +63,7 @@ final class label_presets {
             if (count($parts) < 2) {
                 continue;
             }
-            $name = \core_text::substr(trim(clean_param($parts[0], PARAM_TEXT)), 0, 100);
+            $name = \core_text::substr(trim(plain_text::clean($parts[0])), 0, 100);
             $labels = \qtype_timeline::clean_labels(explode('|', $parts[1]));
             if ($name === '' || !$labels || isset($presets[$name])) {
                 continue;

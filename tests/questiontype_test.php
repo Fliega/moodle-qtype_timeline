@@ -116,6 +116,47 @@ final class questiontype_test extends \advanced_testcase {
     }
 
     /**
+     * Files of the cards go with their question. The upgrade removes those that earlier versions left behind.
+     */
+    public function test_files_of_deleted_questions(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/upgradelib.php');
+        require_once($CFG->dirroot . '/question/type/timeline/db/upgrade.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $deleted = $this->create('scale');
+        $kept = $this->create('scale');
+        $contextid = (int)$DB->get_field('question_categories', 'contextid', ['id' => $deleted->category]);
+        $fs = get_file_storage();
+        $add = function (int $itemid) use ($fs, $contextid): void {
+            foreach (['nodecontent', 'nodefeedback'] as $area) {
+                $fs->create_file_from_string(['contextid' => $contextid, 'component' => 'qtype_timeline', 'filearea' => $area,
+                    'itemid' => $itemid, 'filepath' => '/', 'filename' => 'rocket.txt'], 'x');
+            }
+        };
+        $files = fn(): array => array_map('intval', $DB->get_fieldset_sql(
+            "SELECT DISTINCT itemid FROM {files} WHERE component = 'qtype_timeline' ORDER BY itemid"
+        ));
+        $nodes = fn(int $id): array => array_map('intval', $DB->get_fieldset_select(
+            'qtype_timeline_nodes',
+            'id',
+            'questionid = ? ORDER BY id',
+            [$id]
+        ));
+        array_map($add, [...$nodes($deleted->id), ...$nodes($kept->id)]);
+        question_delete_question($deleted->id);
+        $this->assertSame($nodes($kept->id), $files());
+
+        $add(max($nodes($kept->id)) + 1000);
+        $this->assertNotSame($nodes($kept->id), $files());
+        set_config('version', 2027010101, 'qtype_timeline');
+        ob_start();
+        $this->assertTrue(xmldb_qtype_timeline_upgrade(2027010101));
+        ob_end_clean();
+        $this->assertSame($nodes($kept->id), $files());
+    }
+
+    /**
      * Cards keep their keys when an author edits or reorders them; new cards get new keys.
      */
     public function test_card_keys_follow_their_cards(): void {

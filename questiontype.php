@@ -403,11 +403,12 @@ class qtype_timeline extends question_type {
     #[\Override]
     public function delete_question($questionid, $contextid) {
         global $DB;
+        // The parent removes the files first and needs the cards for that.
+        parent::delete_question($questionid, $contextid);
         $DB->delete_records('qtype_timeline_edges', ['questionid' => $questionid]);
         $DB->delete_records('qtype_timeline_nodes', ['questionid' => $questionid]);
         $DB->delete_records('qtype_timeline_lanes', ['questionid' => $questionid]);
         $DB->delete_records('qtype_timeline_options', ['questionid' => $questionid]);
-        parent::delete_question($questionid, $contextid);
     }
 
     #[\Override]

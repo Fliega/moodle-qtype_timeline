@@ -92,5 +92,21 @@ function xmldb_qtype_timeline_upgrade($oldversion) {
         $answers->close();
         upgrade_plugin_savepoint(true, 2026122601, 'qtype', 'timeline');
     }
+    if ($oldversion < 2027010102) {
+        // Until 2.0.4, deleting a question left the files of its cards behind.
+        $areas = $DB->get_recordset_sql(
+            "SELECT DISTINCT f.contextid, f.filearea, f.itemid
+               FROM {files} f
+          LEFT JOIN {qtype_timeline_nodes} n ON n.id = f.itemid
+              WHERE f.component = :component AND f.filearea IN ('nodecontent', 'nodefeedback') AND n.id IS NULL",
+            ['component' => 'qtype_timeline']
+        );
+        $fs = get_file_storage();
+        foreach ($areas as $area) {
+            $fs->delete_area_files($area->contextid, 'qtype_timeline', $area->filearea, $area->itemid);
+        }
+        $areas->close();
+        upgrade_plugin_savepoint(true, 2027010102, 'qtype', 'timeline');
+    }
     return true;
 }

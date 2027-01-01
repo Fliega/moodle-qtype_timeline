@@ -158,6 +158,8 @@ Cases marked (automatic) are also covered by one of these tests. Try them by han
   student. All three appear in full, also in the review and in the Responses report. (automatic)
 - [ ] TP-79 Log out in a second tab, change a target so that the note about the session appears, and change it again. Log in
   in the second tab and wait a minute there. The new login holds; back on the form, the check works again. (automatic)
+- [ ] TP-80 Put a picture on a card, save, copy the address of the picture, and delete the question. The address no longer
+  works. A second question with the same picture still shows it. (automatic)
 
 ## Reports, regrading and copies, as a teacher
 

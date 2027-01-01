@@ -2,6 +2,13 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 2.0.5
+
+### Fixed
+
+- Deleting a question left the pictures and other files of its cards on the server. They are now deleted with it, and the
+  update removes those that earlier versions left behind. Files of existing questions are not touched.
+
 ## 2.0.4
 
 ### Changed

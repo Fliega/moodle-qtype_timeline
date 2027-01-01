@@ -2,6 +2,24 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 2.0.3
+
+### Fixed
+- Titles of cards, names of tracks and labels of arrows were cut at a "<": "Low if p<0.05" became "Low if p". They now stay
+  as typed, in the form, in the import table, in Moodle XML and on the page of the student. Titles that were cut when they
+  were saved have to be typed again.
+- A second finger on the canvas pulled the dragged card away from the first one.
+- Holding Enter at the end of an arrow started the next arrow, and holding E switched between the card and its end.
+- After a period was taken off the axis, by Undo or in the form, the arrow keys still moved its end when it was placed again.
+- An arrow could be started from a card whose title was removed meanwhile.
+- *Try it as a student*: when the server did not answer, a window with a technical message opened. Now a note says so, the
+  cards stay, and the check can be repeated. A result that arrives after the answer was changed is no longer shown.
+- The keyboard focus was lost after *Check answer* and *Change the answer*.
+- The notes below "Worth a look" could show the result of an earlier check.
+- A form whose session has ended asks nothing any more while its tab is in the background. Such a request could end the new
+  login in another tab.
+- Tables saved by a spreadsheet program in the Windows character set lost their umlauts and accents.
+
 ## 2.0.2
 
 ### Security

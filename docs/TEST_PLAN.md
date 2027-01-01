@@ -48,10 +48,12 @@ course afterwards to remove everything except the people.
 | Unit tests | `vendor/bin/phpunit --testsuite qtype_timeline_testsuite` | no failures, no deprecations |
 | One test | `vendor/bin/phpunit --filter test_titles_with_less_than` | no failures |
 | Browser tests | `php admin/tool/behat/cli/run.php --tags=@qtype_timeline` | all scenarios pass |
+| JavaScript tests | `node --test 'tests/js/*.test.mjs'` in the plugin, with Node 22.15 or newer | `fail 0` |
+| One file of them | `node --test tests/js/answering.test.mjs` | `fail 0` |
 | Style | `moodle-plugin-ci phpcs --max-warnings 0 question/type/timeline` | no output |
 | JavaScript and styles | `npx grunt amd stylelint` in the plugin | no changes in `amd/build` |
 
-Cases marked (automatic) are also covered by a unit or browser test. Try them by hand after changes to the page.
+Cases marked (automatic) are also covered by one of these tests. Try them by hand after changes to the page.
 
 ## Short round
 
@@ -82,8 +84,8 @@ Cases marked (automatic) are also covered by a unit or browser test. Try them by
 - [ ] TP-22 Question 2 "all or nothing": place one card 9 years off, the others right. 0.67. The same in question 1
   gives 0.73.
 - [ ] TP-23 Question 3 "order only": all cards in the right order, but far from their targets. Full marks. (automatic)
-- [ ] TP-24 Question 5: titles show as `Lemon juice (pH`, `Water & salt`, `Lauge für "Seife"` and `Milk 牛奶`. Moodle cuts
-  names at a "<" that has no space behind it, so write "pH < 7" in titles.
+- [ ] TP-24 Question 5: titles show in full as `Lemon juice (pH<7)`, `Water & salt`, `Lauge für "Seife"` and `Milk 牛奶`, in
+  the bank, in the list of arrows and in the review. (automatic)
 - [ ] TP-25 Question 6 "Tracks": one of four cards at the right time in the wrong lane gives 0.88.
 - [ ] TP-26 Question 8 "Periods": place a card with an end, press E, stretch it with the arrow keys. (automatic)
 - [ ] TP-27 Question 10: draw A to C where A to B to C is expected. The indirect link earns partial credit.
@@ -112,6 +114,15 @@ Cases marked (automatic) are also covered by a unit or browser test. Try them by
   and load the address of such a picture again. It is shown before and refused afterwards. (automatic)
 - [ ] TP-44 Write the feedback "Wrong when p<0.05 & n>30" for an arrow, save, answer wrongly. The whole text appears.
   (automatic)
+- [ ] TP-70 On a tablet, drag a card with one finger and touch the canvas with a second one at another place. The card stays
+  under the first finger and drops where this one is lifted. (automatic)
+- [ ] TP-71 Question 12: choose *Draw arrow*, press Enter on the first card, then hold Enter on the second one for two
+  seconds. One arrow is there, and no other one has been started. Hold E on a card with an end: the arrow keys still move
+  the end. (automatic)
+- [ ] TP-72 Question 8: place a period, press E, then Ctrl+Z until the card is back in the bank. Place it again and press an
+  arrow key. The whole card moves, not only its end. (automatic)
+- [ ] TP-73 Put question 1 and question 12 on the same page. Ctrl+Z, Delete and the arrow keys change only the question
+  whose card has the focus, and both answers are there after *Previous page* and *Next page*. (automatic)
 
 ## Authoring, as a teacher
 
@@ -134,6 +145,19 @@ Cases marked (automatic) are also covered by a unit or browser test. Try them by
   0.5 and 5. The form shows these values. Save without a change, once directly and once after "add more" of cards, tracks
   and arrows: the XML export and the marks are the same as before. Repeat it with a duplicate of the quiz and with an
   import of the export. (partly automatic)
+- [ ] TP-74 Use *Try it as a student*, place a card, stop the web server and press *Check answer*. A note says that the
+  server did not answer, no window opens, and the cards stay. Start the server and press the button again: the result
+  appears. (automatic)
+- [ ] TP-75 Slow the connection down in the browser tools, press *Check answer* and go back to *Edit the answer* at once.
+  The result does not cover the editor when it arrives, and the targets can be moved. (automatic)
+- [ ] TP-76 With the keyboard only: *Check answer*, then *Change the answer*. The focus goes to the other button each time,
+  never to the top of the page. (automatic)
+- [ ] TP-77 Save a table in a spreadsheet program on Windows as "CSV (semicolon delimited)", with the titles `Säure` and
+  `Größe`, and choose the file in the import. The letters are right. The same with "CSV UTF-8". (automatic)
+- [ ] TP-78 Name a track "Age<18", an arrow label "p<0.05" and a card "R<1 & falling", save, and answer the question as a
+  student. All three appear in full, also in the review and in the Responses report. (automatic)
+- [ ] TP-79 Log out in a second tab, change a target so that the note about the session appears, and change it again. Log in
+  in the second tab and wait a minute there. The new login holds; back on the form, the check works again. (automatic)
 
 ## Reports, regrading and copies, as a teacher
 

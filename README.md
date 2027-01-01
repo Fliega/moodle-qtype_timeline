@@ -78,17 +78,18 @@ the mode of a question was changed.
 ## Quality
 
 <details>
-<summary>194 unit tests, and a trial with 300 students and about 600 attempts. Not tried on Safari.</summary>
+<summary>196 unit tests, and a trial with 300 students and about 600 attempts. Not tried on Safari.</summary>
 
 <br>
 
-| What | How much (version 2.0.2) |
+| What | How much (version 2.0.3; rows marked * are from 2.0.2) |
 |---|---|
-| Unit tests | 194 tests with 1,891 checks, Moodle 4.5 (PostgreSQL) and 5.3 (PostgreSQL, MariaDB) |
-| Browser tests | 16 scenarios with 283 steps in Chrome, among them keyboard, touch and accessibility |
-| Realistic trial | 300 students, 12 questions, two quizzes with about 300 attempts each, with regrading, backup and restore |
-| Outages | slow, hanging and refusing server, and a login that ended while a question was being edited |
-| Security | called as teacher, tutor of one group, student and visitor; broken, invented and very large answers |
+| Unit tests | 196 tests with 1,909 checks, Moodle 4.5 and 5.3, each on PostgreSQL and MariaDB |
+| Browser tests | 17 scenarios with 305 steps in Chrome on 4.5 and 5.3, among them keyboard, touch and accessibility |
+| JavaScript tests | 31 tests in Node.js 22, among them a second finger and late answers |
+| Realistic trial * | 300 students, 12 questions, two quizzes with about 300 attempts each, with regrading, backup and restore |
+| Outages * | slow, hanging and refusing server, and a login that ended while a question was being edited |
+| Security * | called as teacher, tutor of one group, student and visitor; broken, invented and very large answers |
 
 Not tested: Safari, screen readers in this version, and more than 300 students at the same moment. The
 [test plan](https://github.com/Fliega/moodle-qtype_timeline/blob/main/docs/TEST_PLAN.md) lets you check it on your own site.

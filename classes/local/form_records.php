@@ -133,7 +133,7 @@ final class form_records {
     private static function read_lanes(\stdClass $data): array {
         $lanes = [];
         foreach (($data->lanelabel ?? []) as $row => $label) {
-            $label = \core_text::substr(trim((string)$label), 0, 255);
+            $label = \core_text::substr(trim(plain_text::clean((string)$label)), 0, 255);
             if ($label === '' || count($lanes) >= \qtype_timeline::MAX_LANES_LIMIT) {
                 continue;
             }
@@ -159,7 +159,7 @@ final class form_records {
     private static function read_nodes(\stdClass $data, axis $axis, array $lanes): array {
         $nodes = [];
         foreach (($data->nodetitle ?? []) as $row => $title) {
-            $title = \core_text::substr(trim((string)$title), 0, 255);
+            $title = \core_text::substr(trim(plain_text::clean((string)$title)), 0, 255);
             if ($title === '' || count($nodes) >= \qtype_timeline::MAX_CARDS_LIMIT) {
                 continue;
             }
@@ -211,7 +211,7 @@ final class form_records {
             if (!isset($nodes[$from]) || !isset($nodes[$to]) || $from === $to || isset($edges["{$from}>{$to}"])) {
                 continue;
             }
-            $label = trim((string)($data->edgelabel[$row] ?? ''));
+            $label = trim(plain_text::clean((string)($data->edgelabel[$row] ?? '')));
             $weight = axis::parse_interval(axis::TYPE_NUMERIC, (string)($data->edgeweight[$row] ?? '1'));
             $edges["{$from}>{$to}"] = (object)[
                 'fromrow' => $from,

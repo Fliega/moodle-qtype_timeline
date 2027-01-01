@@ -32,6 +32,7 @@ use qtype_timeline\local\grading_config;
 use qtype_timeline\local\label_presets;
 use qtype_timeline\local\mode;
 use qtype_timeline\local\orientation;
+use qtype_timeline\local\plain_text;
 use qtype_timeline\local\starter;
 
 defined('MOODLE_INTERNAL') || die();
@@ -406,7 +407,7 @@ class qtype_timeline_edit_form extends question_edit_form {
         ];
         $repeated = [$mform->createElement('group', 'lanegroup', get_string('lanen', 'qtype_timeline'), $group, ' ', false)];
         $options = [
-            'lanelabel' => ['type' => PARAM_TEXT],
+            'lanelabel' => ['type' => PARAM_RAW_TRIMMED],
             'lanecolor' => ['type' => PARAM_RAW_TRIMMED],
             'lanegroup' => ['hideif' => ['timelinemode', 'eq', mode::SCALE]],
         ];
@@ -478,7 +479,7 @@ class qtype_timeline_edit_form extends question_edit_form {
             ),
         ];
         $options = [
-            'nodetitle' => ['type' => PARAM_TEXT, 'helpbutton' => ['cardtitle', 'qtype_timeline']],
+            'nodetitle' => ['type' => PARAM_RAW_TRIMMED, 'helpbutton' => ['cardtitle', 'qtype_timeline']],
             'nodecontent' => ['type' => PARAM_RAW],
             'nodedistractor' => ['helpbutton' => ['isdistractor', 'qtype_timeline']],
             'nodetarget' => ['type' => PARAM_RAW_TRIMMED, 'helpbutton' => ['cardtarget', 'qtype_timeline'],
@@ -544,7 +545,7 @@ class qtype_timeline_edit_form extends question_edit_form {
             get_string('relationtypes', 'qtype_timeline'),
             ['rows' => 3, 'cols' => 40]
         );
-        $mform->setType('relationtypes', PARAM_TEXT);
+        $mform->setType('relationtypes', PARAM_RAW_TRIMMED);
         $mform->addHelpButton('relationtypes', 'relationtypes', 'qtype_timeline');
         $mform->hideIf('relationtypes', 'timelinemode', 'eq', mode::SCALE);
         $mform->hideIf('relationtypes', 'timelinemode', 'eq', mode::SWIMLANE);
@@ -596,7 +597,7 @@ class qtype_timeline_edit_form extends question_edit_form {
         $options = [
             'edgefrom' => ['type' => PARAM_INT],
             'edgeto' => ['type' => PARAM_INT],
-            'edgelabel' => ['type' => PARAM_TEXT],
+            'edgelabel' => ['type' => PARAM_RAW_TRIMMED],
             'edgeweight' => ['type' => PARAM_RAW_TRIMMED, 'default' => '1'],
             'edgefeedback' => ['type' => PARAM_RAW_TRIMMED],
             'edgegroup' => ['hideif' => ['timelinemode', 'eq', mode::SCALE], 'helpbutton' => ['edgen', 'qtype_timeline']],
@@ -842,7 +843,7 @@ class qtype_timeline_edit_form extends question_edit_form {
         if (mode::has_lanes($mode)) {
             $seen = [];
             foreach (($fromform['lanelabel'] ?? []) as $row => $label) {
-                $label = trim((string)$label);
+                $label = trim(plain_text::clean((string)$label));
                 $color = trim((string)($fromform['lanecolor'][$row] ?? ''));
                 if ($label === '') {
                     if ($color !== '') {
@@ -872,7 +873,7 @@ class qtype_timeline_edit_form extends question_edit_form {
         $cardrows = [];
         $realcards = 0;
         foreach (($fromform['nodetitle'] ?? []) as $row => $title) {
-            $title = trim((string)$title);
+            $title = trim(plain_text::clean((string)$title));
             $content = trim(strip_tags((string)($fromform['nodecontent'][$row]['text'] ?? '')));
             $distractor = !empty($fromform['nodedistractor'][$row]);
             if ($title === '') {
@@ -929,7 +930,7 @@ class qtype_timeline_edit_form extends question_edit_form {
             foreach (($fromform['edgefrom'] ?? []) as $row => $from) {
                 $from = (int)$from;
                 $to = (int)($fromform['edgeto'][$row] ?? 0);
-                $label = trim((string)($fromform['edgelabel'][$row] ?? ''));
+                $label = trim(plain_text::clean((string)($fromform['edgelabel'][$row] ?? '')));
                 $field = "edgegroup[{$row}]";
                 if (!$from && !$to) {
                     if ($label !== '') {

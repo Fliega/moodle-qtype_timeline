@@ -92,7 +92,8 @@ if ($ADMIN->fulltree) {
         new lang_string('labelpresets', 'qtype_timeline'),
         new lang_string('labelpresets_desc', 'qtype_timeline'),
         get_string('labelpresetsdefault', 'qtype_timeline'),
-        PARAM_TEXT,
+        // Cleaned when it is read. PARAM_TEXT would refuse a label such as "p<0.05".
+        PARAM_RAW,
         80,
         6
     ));

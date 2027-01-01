@@ -142,6 +142,11 @@ final class card_table_test extends \advanced_testcase {
         $table = $this->read("A;1800;;0;Sport", mode::SCALE);
         $this->assertTrue($table->is_valid());
         $this->assertSame([], $table->newlanes);
+
+        // A "<" in a title or in a new name stays, tags go.
+        $table = $this->read("<b>Low</b> if p<0.05;1800;;0;Na<135", mode::SWIMLANE, [1 => 'Politics']);
+        $this->assertSame('Low if p<0.05', $table->rows[0]['title']);
+        $this->assertSame([2 => 'Na<135'], $table->newlanes);
     }
 
     /**

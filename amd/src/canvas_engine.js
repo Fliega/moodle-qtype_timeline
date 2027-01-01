@@ -148,7 +148,10 @@ export class Canvas {
         if (!this.cards.has(this.chosen)) {
             this.chosen = null;
         }
-        if (!this.isPeriod(this.endmode)) {
+        if (!this.places.has(this.connect.from)) {
+            this.connect.from = null;
+        }
+        if (!this.isPeriod(this.endmode) || !this.places.has(this.endmode)) {
             this.endmode = null;
         }
         // Steps recorded for another state cannot be undone any more.
@@ -728,6 +731,9 @@ export class Canvas {
         Object.assign(this, {places: new Map([...state.places].map(([number, place]) => [number, {...place}])),
             edges: state.edges.map((edge) => ({...edge})), tolerances: new Map(state.tolerances), chosen: null, selected: null});
         this.connect = {active: false, sticky: false, from: null};
+        if (!this.places.has(this.endmode)) {
+            this.endmode = null;
+        }
         this.render();
         this.onChange({type: 'restore', before});
         this.announce(fill(back ? this.strings.undone : this.strings.redone, this.describeChange(before)));
@@ -850,7 +856,7 @@ export class Canvas {
         start.preventDefault();
         start.stopPropagation();
         this.gesture = {};
-        this.track((event) => this.setEnd(number, this.layout.valueAt(event)), () => {
+        this.track(start, (event) => this.setEnd(number, this.layout.valueAt(event)), () => {
             this.gesture = null;
             this.ignoreClick();
         });
@@ -1135,19 +1141,28 @@ export class Canvas {
     // Pointer.
 
     /**
-     * Follows the pointer until it is released.
+     * Follows the pointer until it is released. Other fingers on the screen do not take part.
      *
+     * @param {PointerEvent} start Event that started the gesture.
      * @param {Function} move Called for every move.
      * @param {Function} end Called with the last event and whether the gesture was completed.
      */
-    track(move, end) {
+    track(start, move, end) {
+        const follow = (event) => {
+            if (event.pointerId === start.pointerId) {
+                move(event);
+            }
+        };
         const stop = (event) => {
-            document.removeEventListener('pointermove', move);
+            if (event.pointerId !== start.pointerId) {
+                return;
+            }
+            document.removeEventListener('pointermove', follow);
             document.removeEventListener('pointerup', stop);
             document.removeEventListener('pointercancel', stop);
             end(event, event.type === 'pointerup');
         };
-        document.addEventListener('pointermove', move);
+        document.addEventListener('pointermove', follow);
         document.addEventListener('pointerup', stop);
         document.addEventListener('pointercancel', stop);
     }
@@ -1192,7 +1207,7 @@ export class Canvas {
         let shadow = null;
         const target = (event) => this.cleanPlace(this.layout.placeAt(
             {clientX: event.clientX - centre.x, clientY: event.clientY - centre.y}, element));
-        this.track((event) => {
+        this.track(start, (event) => {
             if (!shadow) {
                 if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 5) {
                     return;
@@ -1297,7 +1312,7 @@ export class Canvas {
         const {x} = this.places.get(number);
         const step = this.axis.fineStep;
         this.gesture = {};
-        this.track((event) => {
+        this.track(start, (event) => {
             const value = this.layout.valueAt(event);
             const tolerance = Math.round(Math.abs(value - x) / step) * step;
             if (tolerance !== this.tolerances.get(number)) {
@@ -1316,7 +1331,7 @@ export class Canvas {
      */
     pan(start) {
         const {scrollLeft, scrollTop} = this.viewport;
-        this.track((event) => {
+        this.track(start, (event) => {
             this.viewport.scrollLeft = scrollLeft - (event.clientX - start.clientX);
             this.viewport.scrollTop = scrollTop - (event.clientY - start.clientY);
         }, (event) => {
@@ -1469,8 +1484,10 @@ export class Canvas {
             '+': () => this.nudgeTolerance(number, 1),
             '-': () => this.nudgeTolerance(number, -1),
         };
-        const action = actions[event.key.length === 1 ? event.key.toLowerCase() : event.key];
-        if (action) {
+        const name = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+        const action = actions[name];
+        // A key that is held down acts once, apart from the tolerance, which goes step by step.
+        if (action && (!event.repeat || ['+', '-'].includes(name))) {
             action();
         }
         return Boolean(action);
@@ -1612,7 +1629,7 @@ export class Canvas {
             };
             start.preventDefault();
             move(start);
-            this.track(move, () => undefined);
+            this.track(start, move, () => undefined);
         });
     }
 

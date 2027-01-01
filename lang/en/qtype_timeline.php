@@ -190,6 +190,7 @@ $string['errorinvalidvalue'] = 'Enter a valid value, for example {$a}.';
 $string['errorlanelabel'] = 'Give this lane a label, or clear its colour.';
 $string['errorminortick'] = 'The minor tick interval must be smaller than the major tick interval.';
 $string['errornoedges'] = 'Add at least one expected arrow.';
+$string['errornoreply'] = 'The server did not answer. Nothing you entered is lost. Try again in a moment.';
 $string['errornotenoughcards'] = 'Add at least two cards that are not distractors.';
 $string['errornotenoughlanes'] = 'Swimlane mode needs at least two lanes.';
 $string['errornotnegative'] = 'Enter a number of 0 or more.';

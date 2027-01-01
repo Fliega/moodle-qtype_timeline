@@ -22,14 +22,19 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import Notification from 'core/notification';
 import Pending from 'core/pending';
 import Templates from 'core/templates';
 import {parseInterval, parseValue} from 'qtype_timeline/axis';
 import {Canvas, edgeKey, fill, loadStrings} from 'qtype_timeline/canvas_engine';
 import {request} from 'qtype_timeline/request';
 
-const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoemptycard', 'checksheading'];
+const STRINGS = ['authorfixaxis', 'authormorerows', 'authornocards', 'authornoemptycard', 'checksheading', 'errornoreply'];
+
+/** Error codes of an ended session. */
+const SESSION_ERRORS = ['servicerequireslogin', 'invalidsesskey', 'requireloginerror'];
+
+/** Most bytes read from a file: more than the server accepts as a table, so that it can say so. */
+const MAX_FILE = 500000;
 
 /** Form fields the server needs to check or grade the question on the form. */
 const DRAFT_FIELDS = new RegExp('^(timelinemode|axis[a-z]*|tickinterval|minortickinterval|snaptoticks|orientation|relationtypes'
@@ -61,6 +66,9 @@ class AuthorEditor {
         this.state = null;
         this.checkTimer = null;
         this.checkPending = null;
+        this.checkTurn = 0;
+        this.answerTurn = 0;
+        this.loggedout = false;
         this.canvas = new Canvas(root, strings, (change) => (this.trying ? this.tryChanged() : this.write(change)));
         let timer = null;
         ['input', 'change'].forEach((type) => this.form.addEventListener(type, (event) => {
@@ -73,10 +81,19 @@ class AuthorEditor {
         this.region('viewedit').addEventListener('click', () => this.setTrying(false));
         this.region('viewtry').addEventListener('click', () => this.setTrying(true));
         this.region('trycheck').addEventListener('click', () => this.check());
-        this.region('tryagain').addEventListener('click', () => this.showTry());
+        this.region('tryagain').addEventListener('click', () => {
+            this.showTry();
+            this.region('trycheck').focus({preventScroll: true});
+        });
         this.region('tryreset').addEventListener('click', () => {
             this.tryResponse = {p: {}, e: []};
             this.showTry();
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (this.sleeping && !document.hidden) {
+                this.sleeping = false;
+                this.scheduleChecks();
+            }
         });
         this.read();
     }
@@ -288,6 +305,7 @@ class AuthorEditor {
      */
     setTrying(trying) {
         this.trying = trying;
+        this.answerTurn++;
         [['viewedit', !trying], ['viewtry', trying]].forEach(([name, active]) => {
             this.region(name).classList.toggle('active', active);
             this.region(name).setAttribute('aria-pressed', String(active));
@@ -314,6 +332,7 @@ class AuthorEditor {
             return;
         }
         const {cards, lanes} = this.state;
+        this.answerTurn++;
         this.canvas.load({
             ...this.state,
             cards: cards.map((card, index) => ({number: index + 1, title: card.title, html: '', duration: card.duration})),
@@ -333,6 +352,7 @@ class AuthorEditor {
      * Keeps the answer of a try.
      */
     tryChanged() {
+        this.answerTurn++;
         this.tryResponse = {
             p: Object.fromEntries(this.canvas.places),
             e: this.canvas.edges.map((edge) => [edge.from, edge.to, edge.label]),
@@ -345,6 +365,8 @@ class AuthorEditor {
     async check() {
         const pending = new Pending('qtype_timeline/author_timeline:check');
         const button = this.region('trycheck');
+        const focused = document.activeElement === button;
+        const turn = this.answerTurn;
         button.disabled = true;
         try {
             const result = await request('qtype_timeline_try_draft', {
@@ -352,6 +374,11 @@ class AuthorEditor {
                 formdata: this.formJson(),
                 response: JSON.stringify(this.tryResponse),
             });
+            this.loggedout = false;
+            if (turn !== this.answerTurn) {
+                // The answer or the question was changed meanwhile, or the author went back to editing.
+                return;
+            }
             this.message(result.ok ? '' : result.message);
             if (result.ok) {
                 const {html, js} = await Templates.renderForPromise('qtype_timeline/try_result', {
@@ -360,11 +387,20 @@ class AuthorEditor {
                     hasedges: result.edges.length > 0,
                     hasmissed: result.missed.length > 0,
                 });
+                if (turn !== this.answerTurn) {
+                    return;
+                }
                 Templates.replaceNodeContents(this.region('tryresult'), html, js);
                 this.showTry(JSON.parse(result.review));
+                if (focused) {
+                    // The button that had the focus is hidden now.
+                    this.region('tryagain').focus({preventScroll: true});
+                }
             }
         } catch (error) {
-            Notification.exception(error);
+            this.loggedout ||= SESSION_ERRORS.includes(error.errorcode);
+            // A refusal comes with a text for people, everything else only with one for programmers.
+            this.message(error.errorcode && error.message ? error.message : this.strings.errornoreply);
         } finally {
             button.disabled = false;
             pending.resolve();
@@ -404,16 +440,30 @@ class AuthorEditor {
     async runChecks() {
         const pending = this.checkPending;
         this.checkPending = null;
+        if (this.loggedout && document.hidden) {
+            // A request would meet the login that is going on in another tab, and the empty session Moodle then starts
+            // would end it.
+            this.sleeping = true;
+            pending?.resolve();
+            return;
+        }
+        const turn = ++this.checkTurn;
         try {
             const result = await request('qtype_timeline_check_draft', {
                 contextid: this.contextid,
                 formdata: this.formJson(),
             });
-            this.problems(result.warnings);
+            this.loggedout = false;
+            if (turn === this.checkTurn) {
+                this.problems(result.warnings);
+            }
         } catch (error) {
+            this.loggedout ||= SESSION_ERRORS.includes(error.errorcode);
             // The checks only advise; the form validates everything again when it is saved.
             // That the session has ended has to be known before.
-            this.problems(error.errorcode === 'servicerequireslogin' ? [error] : []);
+            if (turn === this.checkTurn) {
+                this.problems(SESSION_ERRORS.includes(error.errorcode) ? [error] : []);
+            }
         } finally {
             pending?.resolve();
         }
@@ -607,6 +657,20 @@ class AuthorEditor {
 }
 
 /**
+ * Text of a file. Spreadsheets on Windows often save CSV files in the character set of the system, not in UTF-8.
+ *
+ * @param {ArrayBuffer} bytes Content.
+ * @returns {string}
+ */
+const decode = (bytes) => {
+    try {
+        return new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+    } catch {
+        return new TextDecoder('windows-1252').decode(bytes);
+    }
+};
+
+/**
  * Lets the author read a CSV file into the card table field.
  */
 const initFileImport = () => {
@@ -623,10 +687,13 @@ const initFileImport = () => {
             return;
         }
         const pending = new Pending('qtype_timeline/author_timeline:file');
-        area.value = await file.text();
-        area.dispatchEvent(new Event('change', {bubbles: true}));
-        input.value = '';
-        pending.resolve();
+        try {
+            area.value = decode(await file.slice(0, MAX_FILE).arrayBuffer());
+            area.dispatchEvent(new Event('change', {bubbles: true}));
+        } finally {
+            input.value = '';
+            pending.resolve();
+        }
     });
 };
 

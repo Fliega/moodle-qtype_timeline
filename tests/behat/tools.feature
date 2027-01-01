@@ -119,6 +119,41 @@ Feature: Authoring tools on the timeline question form
     And the field "id_nodetarget_0" matches value "1776"
 
   @javascript
+  Scenario: Titles and labels with a "less than" sign arrive complete at the student
+    Given the following "questions" exist:
+      | questioncategory | qtype    | name     | template |
+      | Test questions   | timeline | Outbreak | hybrid   |
+    And the following "activities" exist:
+      | activity | name   | course | idnumber |
+      | quiz     | Quiz 1 | C1     | quiz1    |
+    And quiz "Quiz 1" contains the following questions:
+      | question | page |
+      | Outbreak | 1    |
+    And I am on the "Outbreak" "core_question > edit" page logged in as "teacher"
+    And I set the following fields to these values:
+      | id_nodetitle_0   | R<1 & falling |
+      | id_lanelabel_0   | Age<18        |
+      | id_lanelabel_1   | Age 18+       |
+      | id_nodelane_0    | 1             |
+      | id_relationtypes | p<0.05        |
+      | id_edgelabel_0   | p<0.05        |
+      | id_edgelabel_1   | p<0.05        |
+      | id_edgelabel_2   | p<0.05        |
+    When I press "id_submitbutton"
+    And I am on the "Quiz 1" "quiz activity" page logged in as "student"
+    And I press "Attempt quiz"
+    And I press "enter" on the timeline card "R<1 & falling"
+    And I press "enter,left" on the timeline card "Market closure"
+    Then the timeline card "R<1 & falling" should be described as "Age<18"
+    And I press "c" on the timeline card "R<1 & falling"
+    And I press "enter" on the timeline card "Market closure"
+    And I should see "R<1 & falling → Market closure" in the "[data-region='edgelist']" "css_element"
+    And I press "Finish attempt ..."
+    And I press "Submit all and finish"
+    And I click on "Submit" "button" in the "Submit all your answers and finish?" "dialogue"
+    And I should see "R<1 & falling → Market closure (p<0.05)"
+
+  @javascript
   Scenario: The form stays open when the session has ended
     Given the following "questions" exist:
       | questioncategory | qtype    | name  | template |

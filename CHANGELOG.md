@@ -2,6 +2,12 @@
 
 All notable changes to the Timeline question type are listed here.
 
+## 2.0.4
+
+### Changed
+
+- Every template and stylesheet names its copyright holder and licence, as Moodle asks for. Nothing changes in use.
+
 ## 2.0.3
 
 ### Fixed

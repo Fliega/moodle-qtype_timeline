@@ -78,13 +78,13 @@ the mode of a question was changed.
 ## Quality
 
 <details>
-<summary>196 unit tests, and a trial with 300 students and about 600 attempts. Not tried on Safari.</summary>
+<summary>197 unit tests, and a trial with 300 students and about 600 attempts. Not tried on Safari.</summary>
 
 <br>
 
 | What | How much (version 2.0.3; rows marked * are from 2.0.2) |
 |---|---|
-| Unit tests | 196 tests with 1,909 checks, Moodle 4.5 and 5.3, each on PostgreSQL and MariaDB |
+| Unit tests (2.0.5) | 197 tests with 1,913 checks, Moodle 4.5 on PostgreSQL, 5.3 on PostgreSQL and MariaDB |
 | Browser tests | 17 scenarios with 305 steps in Chrome on 4.5 and 5.3, among them keyboard, touch and accessibility |
 | JavaScript tests | 31 tests in Node.js 22, among them a second finger and late answers |
 | Realistic trial * | 300 students, 12 questions, two quizzes with about 300 attempts each, with regrading, backup and restore |
